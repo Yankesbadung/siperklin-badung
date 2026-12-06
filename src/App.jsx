@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Building2, FileText, CheckCircle2, Clock, AlertCircle, 
   User, Lock, Mail, Phone, LogOut, Upload, Eye, Download, 
-  Trash2, X, ArrowRight, ShieldCheck, FileCheck, RefreshCw, AlertTriangle, FileSpreadsheet, Calendar, Check, Video, ExternalLink, ChevronRight, CheckCircle, FileCheck2, Bell, Menu, Search 
+  Trash2, X, ArrowRight, ShieldCheck, FileCheck, RefreshCw, AlertTriangle, FileSpreadsheet, Calendar, Check, Video, ExternalLink, ChevronRight, CheckCircle, FileCheck2, Bell, Menu, Search, Maximize2, Minimize2 
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
@@ -76,9 +76,11 @@ const generateInitialDocuments = () => {
   return docs;
 };
 
-// Komponen NoteInput menggunakan textarea agar catatan lebih luas dilihat
-function NoteInputWithButton({ initialNote, onSaveNote }) {
+// Komponen NoteInput dengan opsi Perbesar textarea dan Mode Luas (modal)
+function NoteInputWithButton({ initialNote, onSaveNote, docTitle = 'Catatan Perbaikan Dokumen' }) {
   const [text, setText] = useState(initialNote || '');
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
     setText(initialNote || '');
@@ -86,16 +88,42 @@ function NoteInputWithButton({ initialNote, onSaveNote }) {
 
   return (
     <div className="space-y-2 mt-2">
-      <textarea 
-        rows="2"
-        placeholder="Tulis catatan perbaikan dokumen secara detail di sini..." 
-        value={text} 
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-gray-500">Catatan Verifikator</span>
+        <div className="flex items-center space-x-1.5">
+          <button
+            type="button"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            className="text-[11px] font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded-lg flex items-center space-x-1 cursor-pointer transition"
+            title={isExpanded ? 'Perkecil area catatan' : 'Perbesar area catatan'}
+          >
+            {isExpanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+            <span>{isExpanded ? 'Perkecil' : 'Perbesar'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center space-x-1 cursor-pointer transition"
+            title="Buka editor catatan ukuran penuh"
+          >
+            <Maximize2 className="w-3 h-3" />
+            <span>Mode Luas</span>
+          </button>
+        </div>
+      </div>
+
+      <textarea
+        rows={isExpanded ? 6 : 2}
+        placeholder="Tulis catatan perbaikan dokumen secara detail di sini..."
+        value={text}
         onChange={(e) => setText(e.target.value)}
-        className="w-full text-xs bg-gray-50 border border-gray-300 rounded-xl p-2.5 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none transition resize-none" 
+        className="w-full text-xs bg-gray-50 border border-gray-300 rounded-xl p-2.5 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none transition resize-y"
       />
+
       <div className="flex justify-end">
-        <button 
-          type="button" 
+        <button
+          type="button"
           onClick={() => onSaveNote(text)}
           className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-xs cursor-pointer transition"
         >
@@ -103,6 +131,55 @@ function NoteInputWithButton({ initialNote, onSaveNote }) {
           <span>Simpan Catatan</span>
         </button>
       </div>
+
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border border-emerald-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <p className="text-[11px] font-bold text-emerald-700 uppercase">Editor Catatan Besar</p>
+                <h4 className="text-sm sm:text-base font-extrabold text-gray-900">{docTitle}</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <textarea
+              rows={10}
+              placeholder="Tuliskan rincian catatan perbaikan dokumen secara lengkap..."
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className="w-full text-sm bg-gray-50 border border-gray-300 rounded-2xl p-3.5 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none transition"
+            />
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSaveNote(text);
+                  setIsModalOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 flex items-center space-x-1.5 cursor-pointer"
+              >
+                <Check className="w-4 h-4" />
+                <span>Simpan & Tutup</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1208,9 +1285,10 @@ export default function App() {
                                   </button>
                                 </div>
 
-                                {/* Kolom Catatan Admin Menggunakan Textarea */}
+                                {/* Kolom Catatan Admin dengan tombol Perbesar & Mode Luas */}
                                 <NoteInputWithButton 
                                   initialNote={docVal.note} 
+                                  docTitle={listItem.title}
                                   onSaveNote={(text) => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, text)} 
                               />
                             </div>
