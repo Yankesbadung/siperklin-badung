@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Building2, FileText, CheckCircle2, Clock, AlertCircle, 
-  User, Lock, Mail, Phone, LogOut, Upload, Eye, Download, 
-  Trash2, X, ArrowRight, ShieldCheck, FileCheck, RefreshCw, AlertTriangle, FileSpreadsheet, Calendar, Check, Video, ExternalLink, ChevronRight, CheckCircle, FileCheck2, Bell, Menu, Search, Maximize2, Minimize2 
+  Building2, FileText, Clock, AlertCircle, 
+  LogOut, Upload, Eye, Download, 
+  Trash2, X, ArrowRight, ShieldCheck, RefreshCw, AlertTriangle, FileSpreadsheet, Calendar, Check, Video, ExternalLink, ChevronRight, FileCheck2, Bell, Search, Maximize2, Minimize2 
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
@@ -76,8 +76,8 @@ const generateInitialDocuments = () => {
   return docs;
 };
 
-// Komponen NoteInput dengan opsi Perbesar textarea dan Mode Luas (modal)
-function NoteInputWithButton({ initialNote, onSaveNote, docTitle = 'Catatan Perbaikan Dokumen' }) {
+// Komponen NoteInput dengan opsi Perbesar textarea, Mode Luas (modal), Simpan Catatan, dan Hapus Catatan
+function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle = 'Catatan Perbaikan Dokumen' }) {
   const [text, setText] = useState(initialNote || '');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -85,6 +85,15 @@ function NoteInputWithButton({ initialNote, onSaveNote, docTitle = 'Catatan Perb
   useEffect(() => {
     setText(initialNote || '');
   }, [initialNote]);
+
+  const handleClearNote = () => {
+    setText('');
+    if (onDeleteNote) {
+      onDeleteNote();
+    } else {
+      onSaveNote('');
+    }
+  };
 
   return (
     <div className="space-y-2 mt-2">
@@ -121,7 +130,17 @@ function NoteInputWithButton({ initialNote, onSaveNote, docTitle = 'Catatan Perb
         className="w-full text-xs bg-gray-50 border border-gray-300 rounded-xl p-2.5 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none transition resize-y"
       />
 
-      <div className="flex justify-end">
+      <div className="flex justify-end items-center gap-2">
+        <button
+          type="button"
+          onClick={handleClearNote}
+          className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1 cursor-pointer transition"
+          title="Hapus catatan verifikator"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>Hapus Catatan</span>
+        </button>
+
         <button
           type="button"
           onClick={() => onSaveNote(text)}
@@ -158,6 +177,17 @@ function NoteInputWithButton({ initialNote, onSaveNote, docTitle = 'Catatan Perb
             />
 
             <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleClearNote();
+                  setIsModalOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 flex items-center space-x-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Hapus Catatan</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -214,6 +244,7 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [uploadingDocKey, setUploadingDocKey] = useState(null);
   const [videoLinkInput, setVideoLinkInput] = useState('');
+  const [userDocFilter, setUserDocFilter] = useState('all');
 
   const [selectedAdminClinicId, setSelectedAdminClinicId] = useState(null);
   const [visitNoteInput, setVisitNoteInput] = useState('');
@@ -310,7 +341,7 @@ export default function App() {
     if (sel) {
       setVisitNoteInput(sel.visitRevision?.note || '');
     }
-  }, [selectedAdminClinicId]);
+  }, [selectedAdminClinicId, users]);
 
   const [previewDoc, setPreviewDoc] = useState(null);
 
@@ -406,7 +437,7 @@ export default function App() {
     try {
       const fileName = `${currentUser.id}_${docKey}_${Date.now()}.pdf`;
        
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from('siperklin-files')
         .upload(fileName, file, { cacheControl: '3600', upsert: true });
 
@@ -422,15 +453,18 @@ export default function App() {
 
       const publicUrl = publicUrlData.publicUrl;
       const uploadDateFormatted = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      const existingDoc = currentUser.documents?.[docKey] || {};
+      const preservedNote = existingDoc.note || '';
 
       const updatedDocs = {
         ...currentUser.documents,
         [docKey]: { 
+          ...existingDoc,
           name: file.name, 
           url: publicUrl, 
           status: 'Menunggu Verifikasi', 
-          note: '',
-          verifiedAt: '-',
+          note: preservedNote,
+          verifiedAt: existingDoc.verifiedAt || '-',
           uploadedAt: uploadDateFormatted
         }
       };
@@ -443,7 +477,10 @@ export default function App() {
       if (dbError) {
         alert('Gagal menyimpan tautan dokumen ke database: ' + dbError.message);
       } else {
-        showNotification('Dokumen PDF berhasil diunggah!');
+        const updatedSelf = { ...currentUser, documents: updatedDocs, status: 'Sedang Diperiksa' };
+        setCurrentUser(updatedSelf);
+        localStorage.setItem('siperklin_current_user', JSON.stringify(updatedSelf));
+        showNotification('Dokumen PDF berhasil diunggah! Catatan verifikator tetap tersimpan.');
         fetchProfiles();
       }
     } catch (err) {
@@ -461,7 +498,7 @@ export default function App() {
     try {
       const fileName = `${currentUser.id}_visit_${Date.now()}.pdf`;
        
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from('siperklin-files')
         .upload(fileName, file, { cacheControl: '3600', upsert: true });
 
@@ -476,13 +513,16 @@ export default function App() {
 
       const publicUrl = publicUrlData.publicUrl;
       const uploadDateFormatted = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      const existingVisit = currentUser.visitRevision || {};
+      const preservedVisitNote = existingVisit.note || '';
 
       const revisionData = {
+        ...existingVisit,
         name: file.name,
         url: publicUrl,
         status: 'Menunggu Verifikasi Visitasi',
-        note: '',
-        verifiedAt: '-',
+        note: preservedVisitNote,
+        verifiedAt: existingVisit.verifiedAt || '-',
         uploadedAt: uploadDateFormatted
       };
 
@@ -494,7 +534,10 @@ export default function App() {
       if (dbError) {
         alert('Gagal menyimpan ke database: ' + dbError.message);
       } else {
-        showNotification('Berkas perbaikan visitasi berhasil diunggah!');
+        const updatedSelf = { ...currentUser, visitRevision: revisionData, status: 'Menunggu Verifikasi Visitasi' };
+        setCurrentUser(updatedSelf);
+        localStorage.setItem('siperklin_current_user', JSON.stringify(updatedSelf));
+        showNotification('Berkas perbaikan visitasi berhasil diunggah! Catatan tetap tersimpan.');
         fetchProfiles();
       }
     } catch (err) {
@@ -504,14 +547,22 @@ export default function App() {
 
   const handleSaveVideoLink = async () => {
     if (!supabase) return;
+    const trimmed = videoLinkInput.trim();
+    if (trimmed && !/^https?:\/\//i.test(trimmed)) {
+      alert('Masukkan tautan video yang valid diawali https:// atau http://');
+      return;
+    }
     try {
       const { error } = await supabase.from('SIPERKLIN').update({
-        video_link: videoLinkInput
+        video_link: trimmed
       }).eq('id', currentUser.id);
 
       if (error) {
         alert('Gagal menyimpan link video: ' + error.message);
       } else {
+        const updatedSelf = { ...currentUser, videoLink: trimmed };
+        setCurrentUser(updatedSelf);
+        localStorage.setItem('siperklin_current_user', JSON.stringify(updatedSelf));
         showNotification('Tautan video berhasil disimpan!');
         fetchProfiles();
       }
@@ -561,7 +612,7 @@ export default function App() {
         return;
       }
     }
-    showNotification(`Status dokumen diperbarui: ${newStatus}`);
+    showNotification(finalNote === '' && newNote !== '' ? 'Catatan verifikator dihapus.' : `Status dokumen diperbarui: ${newStatus}`);
   };
 
   const handleAdminUpdateVisitStatus = async (userId, newStatus) => {
@@ -677,6 +728,14 @@ export default function App() {
   );
 
   const selectedClinic = users.find(u => u.id === selectedAdminClinicId) || users[0];
+
+  const filteredUserDocs = LIST_28_DOKUMEN.filter((item) => {
+    const info = currentUser?.documents?.[item.key] || { name: 'Belum diunggah', status: 'Menunggu Verifikasi' };
+    if (userDocFilter === 'pending') return info.name === 'Belum diunggah';
+    if (userDocFilter === 'revision') return info.status === 'Catatan Perbaikan';
+    if (userDocFilter === 'verified') return info.status === 'Sudah Terverifikasi';
+    return true;
+  });
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 text-gray-800 flex flex-col justify-between relative">
@@ -985,16 +1044,37 @@ export default function App() {
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl shadow-sm border border-emerald-100 p-5 sm:p-8">
-              <div className="mb-5 flex justify-between items-center">
+          <div className="bg-white rounded-3xl shadow-sm border border-emerald-100 p-5 sm:p-8 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-gray-900">Daftar 28 Berkas Persyaratan Perizinan Klinik</h2>
                   <p className="text-xs text-gray-500">Silakan unggah seluruh berkas PDF persyaratan di bawah ini (maksimal 2 MB per file).</p>
                 </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'all', label: 'Semua (28)' },
+                    { id: 'pending', label: 'Belum Diunggah' },
+                    { id: 'revision', label: 'Perbaikan' },
+                    { id: 'verified', label: 'Terverifikasi' }
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setUserDocFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+                        userDocFilter === tab.id
+                          ? 'bg-emerald-700 text-white shadow-xs'
+                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[600px] overflow-y-auto pr-1">
-                {LIST_28_DOKUMEN.map((item) => {
+                {filteredUserDocs.map((item) => {
                   const docInfo = currentUser.documents[item.key] || { name: 'Belum diunggah', url: '', status: 'Menunggu Verifikasi', note: '', verifiedAt: '-', uploadedAt: '-' };
                   const isUploading = uploadingDocKey === item.key;
                   return (
@@ -1036,7 +1116,7 @@ export default function App() {
 
                         {docInfo.note && (
                           <div className="mb-2 p-2 bg-red-50 border border-red-100 rounded-xl text-[11px] text-red-800">
-                            <span className="font-bold">Catatan:</span> {docInfo.note}
+                            <span className="font-bold">Catatan Verifikator:</span> {docInfo.note}
                           </div>
                         )}
                       </div>
@@ -1114,7 +1194,6 @@ export default function App() {
                     {users.length} Total
                   </span>
                 </div>
-                {/* Kolom Pencarian Klinik */}
                 <div className="relative">
                   <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
                   <input 
@@ -1285,12 +1364,12 @@ export default function App() {
                                   </button>
                                 </div>
 
-                                {/* Kolom Catatan Admin dengan tombol Perbesar & Mode Luas */}
                                 <NoteInputWithButton 
                                   initialNote={docVal.note} 
                                   docTitle={listItem.title}
-                                  onSaveNote={(text) => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, text)} 
-                              />
+                                  onSaveNote={(text) => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, text)}
+                                  onDeleteNote={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, '')}
+                                />
                             </div>
                           </div>
                       </div>
