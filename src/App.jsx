@@ -744,13 +744,13 @@ export default function App() {
     <div className="space-y-3 pl-1">
       <div className="space-y-1.5">
         <div className="flex items-center justify-between px-1">
-          <span className="text-[10px] font-extrabold text-emerald-800 uppercase">Terverifikasi</span>
-          <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">{groups.verified.length}</span>
+          <span className="text-[10px] font-extrabold text-amber-800 uppercase">Sedang Diperiksa</span>
+          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">{groups.inReview.length}</span>
         </div>
-        {groups.verified.length > 0 ? (
-          <div className="space-y-1.5">{groups.verified.map(renderClinicItem)}</div>
+        {groups.inReview.length > 0 ? (
+          <div className="space-y-1.5">{groups.inReview.map(renderClinicItem)}</div>
         ) : (
-          <p className="text-[10px] text-gray-400 italic px-1">Belum ada.</p>
+          <p className="text-[10px] text-gray-400 italic px-1">Tidak ada.</p>
         )}
       </div>
 
@@ -768,13 +768,13 @@ export default function App() {
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between px-1">
-          <span className="text-[10px] font-extrabold text-amber-800 uppercase">Sedang Diperiksa</span>
-          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">{groups.inReview.length}</span>
+          <span className="text-[10px] font-extrabold text-emerald-800 uppercase">Terverifikasi</span>
+          <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">{groups.verified.length}</span>
         </div>
-        {groups.inReview.length > 0 ? (
-          <div className="space-y-1.5">{groups.inReview.map(renderClinicItem)}</div>
+        {groups.verified.length > 0 ? (
+          <div className="space-y-1.5">{groups.verified.map(renderClinicItem)}</div>
         ) : (
-          <p className="text-[10px] text-gray-400 italic px-1">Tidak ada.</p>
+          <p className="text-[10px] text-gray-400 italic px-1">Belum ada.</p>
         )}
       </div>
     </div>
