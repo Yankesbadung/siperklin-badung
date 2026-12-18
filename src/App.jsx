@@ -7,14 +7,12 @@ import {
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
 
-// Inisialisasi koneksi Supabase menggunakan Environment Variables Vercel
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 const supabase = (supabaseUrl && supabaseKey) ? createClient(supabaseUrl, supabaseKey) : null;
 
 const MAX_UPLOAD_SIZE = 2 * 1024 * 1024; // 2 MB
 
-// Validasi ukuran dan tipe file sebelum diunggah
 const validateUploadFile = (file) => {
   if (!file) return false;
   if (file.type !== 'application/pdf') {
@@ -76,23 +74,40 @@ const generateInitialDocuments = () => {
   return docs;
 };
 
-// Komponen NoteInput dengan opsi Perbesar textarea, Mode Luas (modal), Simpan Catatan, dan Hapus Catatan
+const safeParseStoredUser = () => {
+  try {
+    const raw = localStorage.getItem('siperklin_current_user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
 function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle = 'Catatan Perbaikan Dokumen' }) {
   const [text, setText] = useState(initialNote || '');
+  const [isDirty, setIsDirty] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
-    setText(initialNote || '');
-  }, [initialNote]);
+    if (!isDirty) {
+      setText(initialNote || '');
+    }
+  }, [initialNote, isDirty]);
 
   const handleClearNote = () => {
     setText('');
+    setIsDirty(false);
     if (onDeleteNote) {
       onDeleteNote();
     } else {
       onSaveNote('');
     }
+  };
+
+  const handleSave = (val) => {
+    setIsDirty(false);
+    onSaveNote(val);
   };
 
   return (
@@ -104,7 +119,6 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
             className="text-[11px] font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded-lg flex items-center space-x-1 cursor-pointer transition"
-            title={isExpanded ? 'Perkecil area catatan' : 'Perbesar area catatan'}
           >
             {isExpanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
             <span>{isExpanded ? 'Perkecil' : 'Perbesar'}</span>
@@ -114,7 +128,6 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
             type="button"
             onClick={() => setIsModalOpen(true)}
             className="text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center space-x-1 cursor-pointer transition"
-            title="Buka editor catatan ukuran penuh"
           >
             <Maximize2 className="w-3 h-3" />
             <span>Mode Luas</span>
@@ -126,7 +139,10 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
         rows={isExpanded ? 6 : 2}
         placeholder="Tulis catatan perbaikan dokumen secara detail di sini..."
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setIsDirty(true);
+        }}
         className="w-full text-xs bg-gray-50 border border-gray-300 rounded-xl p-2.5 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none transition resize-y"
       />
 
@@ -135,7 +151,6 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
           type="button"
           onClick={handleClearNote}
           className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1 cursor-pointer transition"
-          title="Hapus catatan verifikator"
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span>Hapus Catatan</span>
@@ -143,7 +158,7 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
 
         <button
           type="button"
-          onClick={() => onSaveNote(text)}
+          onClick={() => handleSave(text)}
           className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-xs cursor-pointer transition"
         >
           <Check className="w-3.5 h-3.5" />
@@ -172,7 +187,10 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
               rows={10}
               placeholder="Tuliskan rincian catatan perbaikan dokumen secara lengkap..."
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                setIsDirty(true);
+              }}
               className="w-full text-sm bg-gray-50 border border-gray-300 rounded-2xl p-3.5 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none transition"
             />
 
@@ -198,7 +216,7 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
               <button
                 type="button"
                 onClick={() => {
-                  onSaveNote(text);
+                  handleSave(text);
                   setIsModalOpen(false);
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 flex items-center space-x-1.5 cursor-pointer"
@@ -215,15 +233,11 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
 }
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState(() => {
-    const savedUser = localStorage.getItem('siperklin_current_user');
-    return savedUser ? JSON.parse(savedUser) : null;
-  });
+  const [currentUser, setCurrentUser] = useState(() => safeParseStoredUser());
 
   const [currentView, setCurrentView] = useState(() => {
-    const savedUser = localStorage.getItem('siperklin_current_user');
-    if (!savedUser) return 'login';
-    const parsed = JSON.parse(savedUser);
+    const parsed = safeParseStoredUser();
+    if (!parsed) return 'login';
     return parsed.role === 'admin' ? 'admin-dashboard' : 'user-dashboard';
   });
 
@@ -250,35 +264,33 @@ export default function App() {
   const [visitNoteInput, setVisitNoteInput] = useState('');
   const [adminActiveTab, setAdminActiveTab] = useState('documents');
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
+  const [adminClinicTypeFilter, setAdminClinicTypeFilter] = useState('all'); // 'all' | 'Klinik Pratama' | 'Klinik Utama'
 
   const [showMobileClinicSelector, setShowMobileClinicSelector] = useState(false);
   const [notification, setNotification] = useState(null);
   const [showPeriodicPopup, setShowPeriodicPopup] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState(null);
 
   useEffect(() => {
-    const intervalTime = 5 * 60 * 1000;
     const interval = setInterval(() => {
       setShowPeriodicPopup(true);
-      setTimeout(() => {
-        setShowPeriodicPopup(false);
-      }, 6000);
-    }, intervalTime);
-
+      setTimeout(() => setShowPeriodicPopup(false), 6000);
+    }, 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);
 
-  const showNotification = (message, type = 'success') => {
-    setNotification({ message, type });
-    setTimeout(() => {
-      setNotification(null);
-    }, 4000);
+  const showNotification = (message) => {
+    setNotification(message);
+    setTimeout(() => setNotification(null), 4000);
   };
 
   const fetchProfiles = async () => {
     if (!supabase) return;
     setIsRefreshing(true);
     try {
-      const { data, error } = await supabase.from('SIPERKLIN').select('id, name, email, phone, clinic_name, clinic_type, password, status, documents, visit_revision, video_link, created_at');
+      const { data, error } = await supabase
+        .from('SIPERKLIN')
+        .select('id, name, email, phone, clinic_name, clinic_type, password, status, documents, visit_revision, video_link, created_at');
       if (error) {
         console.error('Supabase error:', error.message);
       } else if (data) {
@@ -301,21 +313,15 @@ export default function App() {
         if (formatted.length > 0 && !selectedAdminClinicId) {
           setSelectedAdminClinicId(formatted[0].id);
           setVisitNoteInput(formatted[0].visitRevision?.note || '');
-        } else if (selectedAdminClinicId) {
-          const active = formatted.find(u => u.id === selectedAdminClinicId);
-          if (active) setVisitNoteInput(active.visitRevision?.note || '');
         }
 
-        const currentSaved = localStorage.getItem('siperklin_current_user');
-        if (currentSaved) {
-          const parsedUser = JSON.parse(currentSaved);
-          if (parsedUser.role !== 'admin') {
-            const latestSelf = formatted.find(u => u.id === parsedUser.id);
-            if (latestSelf) {
-              setCurrentUser(latestSelf);
-              setVideoLinkInput(latestSelf.videoLink || '');
-              localStorage.setItem('siperklin_current_user', JSON.stringify(latestSelf));
-            }
+        const parsedUser = safeParseStoredUser();
+        if (parsedUser && parsedUser.role !== 'admin') {
+          const latestSelf = formatted.find(u => u.id === parsedUser.id);
+          if (latestSelf) {
+            setCurrentUser(latestSelf);
+            setVideoLinkInput(latestSelf.videoLink || '');
+            localStorage.setItem('siperklin_current_user', JSON.stringify(latestSelf));
           }
         }
       }
@@ -342,8 +348,6 @@ export default function App() {
       setVisitNoteInput(sel.visitRevision?.note || '');
     }
   }, [selectedAdminClinicId, users]);
-
-  const [previewDoc, setPreviewDoc] = useState(null);
 
   const handleLogin = (e) => {
     e.preventDefault();
@@ -399,23 +403,22 @@ export default function App() {
     const newDocuments = generateInitialDocuments();
     const newVisitRevision = { name: 'Belum diunggah', url: '', status: 'Menunggu Verifikasi Visitasi', note: '', verifiedAt: '-', uploadedAt: '-' };
     const currentTimestamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Makassar' }).replace(' ', ' ');
+
     if (supabase) {
-      const { error } = await supabase.from('SIPERKLIN').insert([
-        {
-          id: newId,
-          name: regName,
-          email: regEmail,
-          phone: regPhone,
-          clinic_name: regClinicName,
-          clinic_type: regClinicType,
-          password: regPassword,
-          status: 'Menunggu Verifikasi',
-          documents: newDocuments,
-          visit_revision: newVisitRevision,
-          video_link: '',
-          created_at: currentTimestamp
-        }
-      ]);
+      const { error } = await supabase.from('SIPERKLIN').insert([{
+        id: newId,
+        name: regName,
+        email: regEmail,
+        phone: regPhone,
+        clinic_name: regClinicName,
+        clinic_type: regClinicType,
+        password: regPassword,
+        status: 'Menunggu Verifikasi',
+        documents: newDocuments,
+        visit_revision: newVisitRevision,
+        video_link: '',
+        created_at: currentTimestamp
+      }]);
       if (error) {
         alert('Gagal menyimpan ke database cloud: ' + error.message);
         return;
@@ -430,49 +433,41 @@ export default function App() {
   };
 
   const handleUploadDoc = async (docKey, file) => {
-    if (!supabase) return;
-    if (!validateUploadFile(file)) return;
+    if (!supabase || !validateUploadFile(file)) return;
     setUploadingDocKey(docKey);
 
     try {
       const fileName = `${currentUser.id}_${docKey}_${Date.now()}.pdf`;
-       
       const { error: uploadError } = await supabase.storage
         .from('siperklin-files')
         .upload(fileName, file, { cacheControl: '3600', upsert: true });
 
       if (uploadError) {
         alert('Gagal mengunggah file ke Storage: ' + uploadError.message);
-        setUploadingDocKey(null);
         return;
       }
 
-      const { data: publicUrlData } = supabase.storage
-        .from('siperklin-files')
-        .getPublicUrl(fileName);
-
-      const publicUrl = publicUrlData.publicUrl;
+      const { data: publicUrlData } = supabase.storage.from('siperklin-files').getPublicUrl(fileName);
       const uploadDateFormatted = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
       const existingDoc = currentUser.documents?.[docKey] || {};
-      const preservedNote = existingDoc.note || '';
 
       const updatedDocs = {
         ...currentUser.documents,
-        [docKey]: { 
+        [docKey]: {
           ...existingDoc,
-          name: file.name, 
-          url: publicUrl, 
-          status: 'Menunggu Verifikasi', 
-          note: preservedNote,
+          name: file.name,
+          url: publicUrlData.publicUrl,
+          status: 'Menunggu Verifikasi',
+          note: existingDoc.note || '',
           verifiedAt: existingDoc.verifiedAt || '-',
           uploadedAt: uploadDateFormatted
         }
       };
 
-      const { error: dbError } = await supabase.from('SIPERKLIN').update({
-        documents: updatedDocs,
-        status: 'Sedang Diperiksa'
-      }).eq('id', currentUser.id);
+      const { error: dbError } = await supabase
+        .from('SIPERKLIN')
+        .update({ documents: updatedDocs, status: 'Sedang Diperiksa' })
+        .eq('id', currentUser.id);
 
       if (dbError) {
         alert('Gagal menyimpan tautan dokumen ke database: ' + dbError.message);
@@ -483,65 +478,49 @@ export default function App() {
         showNotification('Dokumen PDF berhasil diunggah! Catatan verifikator tetap tersimpan.');
         fetchProfiles();
       }
-    } catch (err) {
-      console.error('Upload error:', err);
-      alert('Terjadi kesalahan saat mengunggah file.');
     } finally {
       setUploadingDocKey(null);
     }
   };
 
   const handleUploadVisitRevision = async (file) => {
-    if (!supabase) return;
-    if (!validateUploadFile(file)) return;
+    if (!supabase || !validateUploadFile(file)) return;
 
-    try {
-      const fileName = `${currentUser.id}_visit_${Date.now()}.pdf`;
-       
-      const { error: uploadError } = await supabase.storage
-        .from('siperklin-files')
-        .upload(fileName, file, { cacheControl: '3600', upsert: true });
+    const fileName = `${currentUser.id}_visit_${Date.now()}.pdf`;
+    const { error: uploadError } = await supabase.storage
+      .from('siperklin-files')
+      .upload(fileName, file, { cacheControl: '3600', upsert: true });
 
-      if (uploadError) {
-        alert('Gagal mengunggah berkas perbaikan: ' + uploadError.message);
-        return;
-      }
+    if (uploadError) {
+      alert('Gagal mengunggah berkas perbaikan: ' + uploadError.message);
+      return;
+    }
 
-      const { data: publicUrlData } = supabase.storage
-        .from('siperklin-files')
-        .getPublicUrl(fileName);
+    const { data: publicUrlData } = supabase.storage.from('siperklin-files').getPublicUrl(fileName);
+    const uploadDateFormatted = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const existingVisit = currentUser.visitRevision || {};
 
-      const publicUrl = publicUrlData.publicUrl;
-      const uploadDateFormatted = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-      const existingVisit = currentUser.visitRevision || {};
-      const preservedVisitNote = existingVisit.note || '';
+    const revisionData = {
+      ...existingVisit,
+      name: file.name,
+      url: publicUrlData.publicUrl,
+      status: 'Menunggu Verifikasi Visitasi',
+      note: existingVisit.note || '',
+      verifiedAt: existingVisit.verifiedAt || '-',
+      uploadedAt: uploadDateFormatted
+    };
 
-      const revisionData = {
-        ...existingVisit,
-        name: file.name,
-        url: publicUrl,
-        status: 'Menunggu Verifikasi Visitasi',
-        note: preservedVisitNote,
-        verifiedAt: existingVisit.verifiedAt || '-',
-        uploadedAt: uploadDateFormatted
-      };
+    const { error: dbError } = await supabase
+      .from('SIPERKLIN')
+      .update({ visit_revision: revisionData, status: 'Menunggu Verifikasi Visitasi' })
+      .eq('id', currentUser.id);
 
-      const { error: dbError } = await supabase.from('SIPERKLIN').update({
-        visit_revision: revisionData,
-        status: 'Menunggu Verifikasi Visitasi'
-      }).eq('id', currentUser.id);
-
-      if (dbError) {
-        alert('Gagal menyimpan ke database: ' + dbError.message);
-      } else {
-        const updatedSelf = { ...currentUser, visitRevision: revisionData, status: 'Menunggu Verifikasi Visitasi' };
-        setCurrentUser(updatedSelf);
-        localStorage.setItem('siperklin_current_user', JSON.stringify(updatedSelf));
-        showNotification('Berkas perbaikan visitasi berhasil diunggah! Catatan tetap tersimpan.');
-        fetchProfiles();
-      }
-    } catch (err) {
-      console.error('Upload error:', err);
+    if (!dbError) {
+      const updatedSelf = { ...currentUser, visitRevision: revisionData, status: 'Menunggu Verifikasi Visitasi' };
+      setCurrentUser(updatedSelf);
+      localStorage.setItem('siperklin_current_user', JSON.stringify(updatedSelf));
+      showNotification('Berkas perbaikan visitasi berhasil diunggah!');
+      fetchProfiles();
     }
   };
 
@@ -552,22 +531,13 @@ export default function App() {
       alert('Masukkan tautan video yang valid diawali https:// atau http://');
       return;
     }
-    try {
-      const { error } = await supabase.from('SIPERKLIN').update({
-        video_link: trimmed
-      }).eq('id', currentUser.id);
-
-      if (error) {
-        alert('Gagal menyimpan link video: ' + error.message);
-      } else {
-        const updatedSelf = { ...currentUser, videoLink: trimmed };
-        setCurrentUser(updatedSelf);
-        localStorage.setItem('siperklin_current_user', JSON.stringify(updatedSelf));
-        showNotification('Tautan video berhasil disimpan!');
-        fetchProfiles();
-      }
-    } catch (err) {
-      console.error('Save video link error:', err);
+    const { error } = await supabase.from('SIPERKLIN').update({ video_link: trimmed }).eq('id', currentUser.id);
+    if (!error) {
+      const updatedSelf = { ...currentUser, videoLink: trimmed };
+      setCurrentUser(updatedSelf);
+      localStorage.setItem('siperklin_current_user', JSON.stringify(updatedSelf));
+      showNotification('Tautan video berhasil disimpan!');
+      fetchProfiles();
     }
   };
 
@@ -575,38 +545,33 @@ export default function App() {
     const targetUser = users.find(u => u.id === userId);
     if (!targetUser) return;
 
-    const now = new Date();
-    const formattedDate = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const formattedDate = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
     const verificationTimestamp = (newStatus === 'Sudah Terverifikasi' || newStatus === 'Catatan Perbaikan') ? formattedDate : '-';
-
-    const finalNote = (newStatus === 'Sudah Terverifikasi') ? '' : newNote;
+    const finalNote = newStatus === 'Sudah Terverifikasi' ? '' : newNote;
 
     const updatedDocs = {
       ...targetUser.documents,
-      [docKey]: { 
-        ...targetUser.documents[docKey], 
-        status: newStatus, 
+      [docKey]: {
+        ...targetUser.documents[docKey],
+        status: newStatus,
         note: finalNote,
         verifiedAt: verificationTimestamp
       }
     };
 
     const statuses = Object.values(updatedDocs).map(d => d.status);
+    const visitVerified = targetUser.visitRevision?.status === 'Sudah Terverifikasi';
     let overallStatus = 'Sedang Diperiksa';
-    if (statuses.every(s => s === 'Sudah Terverifikasi')) {
+    if (statuses.every(s => s === 'Sudah Terverifikasi') && (targetUser.visitRevision?.name === 'Belum diunggah' || visitVerified)) {
       overallStatus = 'Sudah Terverifikasi';
     } else if (statuses.some(s => s === 'Catatan Perbaikan')) {
       overallStatus = 'Catatan Perbaikan';
     }
 
-    setUsers(prevUsers => prevUsers.map(u => u.id === userId ? { ...u, documents: updatedDocs, status: overallStatus } : u));
+    setUsers(prev => prev.map(u => u.id === userId ? { ...u, documents: updatedDocs, status: overallStatus } : u));
 
     if (supabase) {
-      const { error } = await supabase.from('SIPERKLIN').update({
-        documents: updatedDocs,
-        status: overallStatus
-      }).eq('id', userId);
-
+      const { error } = await supabase.from('SIPERKLIN').update({ documents: updatedDocs, status: overallStatus }).eq('id', userId);
       if (error) {
         alert('Gagal memperbarui ke database: ' + error.message);
         return;
@@ -622,35 +587,29 @@ export default function App() {
       return;
     }
 
-    const now = new Date();
-    const formattedDate = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-    const verificationTimestamp = (newStatus === 'Sudah Terverifikasi' || newStatus === 'Catatan Perbaikan Visitasi') ? formattedDate : '-';
-
-    const finalVisitNote = (newStatus === 'Sudah Terverifikasi') ? '' : visitNoteInput;
+    const formattedDate = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const finalVisitNote = newStatus === 'Sudah Terverifikasi' ? '' : visitNoteInput;
 
     const updatedVisit = {
       ...targetUser.visitRevision,
       status: newStatus,
       note: finalVisitNote,
-      verifiedAt: verificationTimestamp
+      verifiedAt: formattedDate
     };
 
+    const docsAllVerified = Object.values(targetUser.documents || {}).every(d => d.status === 'Sudah Terverifikasi');
     let overallStatus = targetUser.status;
-    if (newStatus === 'Sudah Terverifikasi') {
+    if (newStatus === 'Sudah Terverifikasi' && docsAllVerified) {
       overallStatus = 'Sudah Terverifikasi';
     } else if (newStatus === 'Catatan Perbaikan Visitasi') {
       overallStatus = 'Catatan Perbaikan Visitasi';
     }
 
-    setUsers(prevUsers => prevUsers.map(u => u.id === userId ? { ...u, visitRevision: updatedVisit, status: overallStatus } : u));
+    setUsers(prev => prev.map(u => u.id === userId ? { ...u, visitRevision: updatedVisit, status: overallStatus } : u));
     setVisitNoteInput(finalVisitNote);
 
     if (supabase) {
-      const { error } = await supabase.from('SIPERKLIN').update({
-        visit_revision: updatedVisit,
-        status: overallStatus
-      }).eq('id', userId);
-
+      const { error } = await supabase.from('SIPERKLIN').update({ visit_revision: updatedVisit, status: overallStatus }).eq('id', userId);
       if (error) {
         alert('Gagal memperbarui status perbaikan visitasi: ' + error.message);
         return;
@@ -660,44 +619,23 @@ export default function App() {
   };
 
   const handleDeleteUser = async (userId) => {
-    if (window.confirm('Yakin ingin menghapus pemohon ini?')) {
-      if (supabase) {
-        await supabase.from('SIPERKLIN').delete().eq('id', userId);
-      }
-      if (selectedAdminClinicId === userId) {
-        const remaining = users.filter(u => u.id !== userId);
-        setSelectedAdminClinicId(remaining.length > 0 ? remaining[0].id : null);
-      }
-      showNotification('Data pemohon klinik berhasil dihapus.');
-      fetchProfiles();
+    if (!window.confirm('Yakin ingin menghapus pemohon ini?')) return;
+    if (supabase) await supabase.from('SIPERKLIN').delete().eq('id', userId);
+    if (selectedAdminClinicId === userId) {
+      const remaining = users.filter(u => u.id !== userId);
+      setSelectedAdminClinicId(remaining.length > 0 ? remaining[0].id : null);
     }
+    showNotification('Data pemohon klinik berhasil dihapus.');
+    fetchProfiles();
   };
 
   const handleExportExcel = () => {
-    if (users.length === 0) {
-      alert('Tidak ada data rekapitulasi untuk diunduh.');
-      return;
-    }
-
+    if (users.length === 0) return alert('Tidak ada data rekapitulasi untuk diunduh.');
     const dataToExport = users.map((u, index) => {
       const totalUploaded = Object.values(u.documents || {}).filter(d => d.name !== 'Belum diunggah').length;
-
-      let formattedRegDate = '-';
-      if (u.created_at) {
-        try {
-          formattedRegDate = new Date(u.created_at).toLocaleDateString('id-ID', { 
-            day: 'numeric', 
-            month: 'long', 
-            year: 'numeric' 
-          });
-        } catch {
-          formattedRegDate = u.created_at;
-        }
-      }
-
       return {
         No: index + 1,
-        'Tanggal Pendaftaran': formattedRegDate,
+        'Tanggal Pendaftaran': u.created_at ? new Date(u.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-',
         'Nama Klinik': u.clinicName,
         'Jenis Klinik': u.clinicType || 'Klinik Pratama',
         'Penanggung Jawab': u.name,
@@ -709,7 +647,6 @@ export default function App() {
         'Link Video': u.videoLink || '-'
       };
     });
-
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Pengajuan Klinik');
@@ -720,15 +657,21 @@ export default function App() {
   const totalPengajuan = users.length;
   const sedangDiperiksaCount = users.filter(u => u.status !== 'Sudah Terverifikasi').length;
   const sudahTerverifikasiCount = users.filter(u => u.status === 'Sudah Terverifikasi').length;
+  const pratamaCount = users.filter(u => (u.clinicType || 'Klinik Pratama') === 'Klinik Pratama').length;
+  const utamaCount = users.filter(u => u.clinicType === 'Klinik Utama').length;
   const currentDateFormatted = new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
-  const filteredAdminUsers = users.filter(u => 
-    u.clinicName.toLowerCase().includes(adminSearchQuery.toLowerCase()) ||
-    u.name.toLowerCase().includes(adminSearchQuery.toLowerCase())
-  );
+  const filteredAdminUsers = users.filter((u) => {
+    const matchesQuery =
+      u.clinicName.toLowerCase().includes(adminSearchQuery.toLowerCase()) ||
+      u.name.toLowerCase().includes(adminSearchQuery.toLowerCase());
+    const clinicType = u.clinicType || 'Klinik Pratama';
+    const matchesType = adminClinicTypeFilter === 'all' ? true : clinicType === adminClinicTypeFilter;
+    return matchesQuery && matchesType;
+  });
 
-  const inReviewClinics = filteredAdminUsers.filter(u => u.status !== 'Sudah Terverifikasi');
-  const verifiedClinics = filteredAdminUsers.filter(u => u.status === 'Sudah Terverifikasi');
+  const pratamaClinics = filteredAdminUsers.filter(u => (u.clinicType || 'Klinik Pratama') === 'Klinik Pratama');
+  const utamaClinics = filteredAdminUsers.filter(u => u.clinicType === 'Klinik Utama');
 
   const selectedClinic = users.find(u => u.id === selectedAdminClinicId) || users[0];
 
@@ -744,30 +687,21 @@ export default function App() {
     const isSelected = selectedClinic && selectedClinic.id === u.id;
     const verifiedCount = Object.values(u.documents || {}).filter(d => d.status === 'Sudah Terverifikasi').length;
     return (
-      <div 
+      <div
         key={u.id}
-        onClick={() => {
-          setSelectedAdminClinicId(u.id);
-          setShowMobileClinicSelector(false);
-        }}
+        onClick={() => { setSelectedAdminClinicId(u.id); setShowMobileClinicSelector(false); }}
         className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-center justify-between ${
-          isSelected 
-            ? 'bg-emerald-700 text-white border-emerald-700 shadow-md' 
-            : 'bg-gray-50/90 hover:bg-emerald-50/70 border-gray-200 text-gray-800'
+          isSelected ? 'bg-emerald-700 text-white border-emerald-700 shadow-md' : 'bg-gray-50/90 hover:bg-emerald-50/70 border-gray-200 text-gray-800'
         }`}
       >
         <div className="truncate pr-2">
           <p className={`text-xs font-bold truncate ${isSelected ? 'text-white' : 'text-gray-900'}`}>{u.clinicName}</p>
           <p className={`text-[11px] truncate mt-0.5 ${isSelected ? 'text-emerald-100' : 'text-gray-500'}`}>PJ: {u.name}</p>
-          
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold ${
-              isSelected 
-                ? 'bg-emerald-800 text-emerald-100 border border-emerald-600' 
+              isSelected ? 'bg-emerald-800 text-emerald-100 border border-emerald-600'
                 : (u.status === 'Sudah Terverifikasi' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')
-            }`}>
-              {u.status}
-            </span>
+            }`}>{u.status}</span>
             <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isSelected ? 'bg-emerald-800/80 text-white' : 'bg-gray-200 text-gray-700'}`}>
               Doc: {verifiedCount}/28
             </span>
@@ -778,10 +712,40 @@ export default function App() {
     );
   };
 
+  const renderSeparatedClinicSections = () => (
+    <div className="space-y-5 overflow-y-auto pr-1 flex-grow">
+      {(adminClinicTypeFilter === 'all' || adminClinicTypeFilter === 'Klinik Pratama') && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wider">Khusus Klinik Pratama</span>
+            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">{pratamaClinics.length}</span>
+          </div>
+          {pratamaClinics.length > 0 ? (
+            <div className="space-y-2">{pratamaClinics.map(renderClinicItem)}</div>
+          ) : (
+            <p className="text-[11px] text-gray-400 italic px-1">Tidak ada Klinik Pratama yang cocok.</p>
+          )}
+        </div>
+      )}
+
+      {(adminClinicTypeFilter === 'all' || adminClinicTypeFilter === 'Klinik Utama') && (
+        <div className="space-y-2 pt-3 border-t border-gray-100">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-extrabold text-teal-800 uppercase tracking-wider">Khusus Klinik Utama</span>
+            <span className="text-[10px] font-bold bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full">{utamaClinics.length}</span>
+          </div>
+          {utamaClinics.length > 0 ? (
+            <div className="space-y-2">{utamaClinics.map(renderClinicItem)}</div>
+          ) : (
+            <p className="text-[11px] text-gray-400 italic px-1">Tidak ada Klinik Utama yang cocok.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 text-gray-800 flex flex-col justify-between relative">
-       
-      {/* NOTIFIKASI POP-UP FLOATING */}
       {notification && (
         <div className="fixed top-20 right-2 left-2 sm:left-auto sm:right-4 z-50 bg-gray-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-emerald-500/50 flex items-center space-x-3">
           <div className="w-8 h-8 bg-emerald-600 rounded-xl flex items-center justify-center text-white flex-shrink-0">
@@ -789,82 +753,74 @@ export default function App() {
           </div>
           <div>
             <p className="text-[11px] font-bold text-emerald-300">Pemberitahuan Sistem</p>
-            <p className="text-xs text-gray-100">{notification.message}</p>
+            <p className="text-xs text-gray-100">{notification}</p>
           </div>
         </div>
       )}
 
-      {/* ANIMASI POP-UP KARTUN BERGERAK DI POJOK KANAN BAWAH */}
       {showPeriodicPopup && (
-        <div className="fixed bottom-5 right-5 z-50 animate-bounce duration-1000 bg-gradient-to-r from-emerald-700 via-teal-700 to-cyan-800 text-white p-4 rounded-3xl shadow-2xl border-2 border-emerald-300 max-w-xs flex items-start space-x-3 transition-all">
-          <div className="w-11 h-11 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center text-xl flex-shrink-0 animate-pulse">
-            <span role="img" aria-label="doctor" className="animate-spin" style={{ animationDuration: '3s', display: 'inline-block' }}>
-              👨‍⚕️
-            </span>
-          </div>
+        <div className="fixed bottom-5 right-5 z-50 animate-bounce bg-gradient-to-r from-emerald-700 via-teal-700 to-cyan-800 text-white p-4 rounded-3xl shadow-2xl border-2 border-emerald-300 max-w-xs flex items-start space-x-3">
+          <div className="w-11 h-11 bg-white/20 rounded-2xl flex items-center justify-center text-xl flex-shrink-0">👨‍⚕️</div>
           <div className="flex-grow">
-            <p className="text-xs font-extrabold text-emerald-200 uppercase tracking-wide">Pengingat SIPERKLIN</p>
+            <p className="text-xs font-extrabold text-emerald-200 uppercase">Pengingat SIPERKLIN</p>
             <p className="text-[11px] text-gray-100 mt-0.5 leading-relaxed">
-              Halo! Yuk, periksa dan perbarui kelengkapan dokumen persyaratan klinik Anda agar proses verifikasi berjalan lancar.
+              Periksa dan perbarui kelengkapan dokumen persyaratan klinik Anda agar proses verifikasi berjalan lancar.
             </p>
           </div>
-          <button 
-            onClick={() => setShowPeriodicPopup(false)} 
-            className="text-white/70 hover:text-white text-xs font-bold p-1 cursor-pointer"
-          >
-            ✕
-          </button>
+          <button onClick={() => setShowPeriodicPopup(false)} className="text-white/70 hover:text-white text-xs font-bold p-1 cursor-pointer">✕</button>
         </div>
       )}
 
-      {/* MODAL PEMILIH KLINIK KHUSUS HP (MOBILE DRAWER) */}
       {showMobileClinicSelector && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[80vh] p-5 shadow-2xl flex flex-col">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[85vh] p-5 shadow-2xl flex flex-col">
             <div className="flex justify-between items-center pb-3 border-b border-gray-100 mb-3">
               <h3 className="text-sm font-extrabold text-gray-900 uppercase">Pilih Klinik Pemohon</h3>
-              <button onClick={() => setShowMobileClinicSelector(false)} className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-700">
+              <button onClick={() => setShowMobileClinicSelector(false)} className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-700 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-4 overflow-y-auto pr-1 flex-grow">
-              <div>
-                <p className="text-[11px] font-extrabold text-amber-800 uppercase tracking-wider mb-2">
-                  Sedang Diperiksa ({inReviewClinics.length})
-                </p>
-                <div className="space-y-2">
-                  {inReviewClinics.length > 0 ? inReviewClinics.map(renderClinicItem) : (
-                    <p className="text-xs text-gray-400 italic">Tidak ada klinik sedang diperiksa.</p>
-                  )}
-                </div>
-              </div>
 
-              <div className="pt-2 border-t border-gray-100">
-                <p className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wider mb-2">
-                  Sudah Terverifikasi ({verifiedClinics.length})
-                </p>
-                <div className="space-y-2">
-                  {verifiedClinics.length > 0 ? verifiedClinics.map(renderClinicItem) : (
-                    <p className="text-xs text-gray-400 italic">Belum ada klinik terverifikasi.</p>
-                  )}
-                </div>
+            <div className="mb-3 space-y-2">
+              <div className="relative">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Cari nama klinik atau PJ..."
+                  value={adminSearchQuery}
+                  onChange={(e) => setAdminSearchQuery(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div className="flex gap-1.5">
+                {[
+                  { id: 'all', label: `Semua (${users.length})` },
+                  { id: 'Klinik Pratama', label: `Pratama (${pratamaCount})` },
+                  { id: 'Klinik Utama', label: `Utama (${utamaCount})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAdminClinicTypeFilter(tab.id)}
+                    className={`flex-1 py-1.5 px-2 rounded-xl text-[10px] font-extrabold transition cursor-pointer ${
+                      adminClinicTypeFilter === tab.id ? 'bg-emerald-700 text-white' : 'bg-gray-100 text-gray-600'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
             </div>
+
+            {renderSeparatedClinicSections()}
           </div>
         </div>
       )}
 
       <header className="bg-white border-b border-emerald-100 shadow-sm sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
-          <div className="flex items-center space-x-3 cursor-pointer" onClick={() => { if(!currentUser) setCurrentView('login'); }}>
-            <img 
-              src="/logo-badung.png" 
-              alt="Logo Pemkab Badung" 
-              className="w-10 h-10 sm:w-12 sm:h-12 object-contain"
-              onError={(e) => {
-                e.target.style.display = 'none';
-              }}
-            />
+          <div className="flex items-center space-x-3 cursor-pointer" onClick={() => { if (!currentUser) setCurrentView('login'); }}>
+            <img src="/logo-badung.png" alt="Logo Pemkab Badung" className="w-10 h-10 sm:w-12 sm:h-12 object-contain" onError={(e) => { e.target.style.display = 'none'; }} />
             <div>
               <div className="flex items-center space-x-1.5">
                 <span className="font-bold text-base sm:text-xl text-emerald-900 tracking-tight">SIPERKLIN</span>
@@ -942,9 +898,6 @@ export default function App() {
                   <button type="submit" className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-3 px-4 rounded-xl shadow-md transition flex items-center justify-center space-x-2 cursor-pointer text-sm">
                     <span>Masuk Sekarang</span><ArrowRight className="w-4 h-4" />
                   </button>
-                  <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100 text-xs text-emerald-900">
-                    <p>• <strong>Admin:</strong> <code className="bg-white px-1 font-bold text-emerald-700">yankesbadung</code></p>
-                  </div>
                 </form>
               )}
 
@@ -952,7 +905,6 @@ export default function App() {
                 <form onSubmit={handleRegister} className="space-y-3 sm:space-y-4">
                   <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-1">Pendaftaran Akun Klinik</h2>
                   {regSuccess && <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs p-3 rounded-xl"><span>{regSuccess}</span></div>}
-                   
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                     <div>
                       <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Nama Pemohon</label>
@@ -963,7 +915,6 @@ export default function App() {
                       <input type="text" required value={regClinicName} onChange={(e) => setRegClinicName(e.target.value)} placeholder="Klinik Pratama ..." className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm" />
                     </div>
                   </div>
-
                   <div>
                     <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Jenis Klinik</label>
                     <select value={regClinicType} onChange={(e) => setRegClinicType(e.target.value)} className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm cursor-pointer">
@@ -971,7 +922,6 @@ export default function App() {
                       <option value="Klinik Utama">Klinik Utama</option>
                     </select>
                   </div>
-
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                     <div>
                       <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Email</label>
@@ -989,103 +939,84 @@ export default function App() {
                   <button type="submit" className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-3 px-4 rounded-xl shadow-md transition cursor-pointer text-sm">Daftar Sekarang</button>
                 </form>
               )}
-          </div>
-        </div>
-      )}
-
-      {currentUser && currentUser.role !== 'admin' && (
-        <div className="w-full max-w-6xl space-y-5">
-          <div className="bg-gradient-to-r from-emerald-800 to-teal-800 rounded-3xl p-5 sm:p-8 text-white shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div>
-              <span className="bg-emerald-700 text-emerald-100 text-[10px] sm:text-xs font-semibold px-2.5 py-1 rounded-full border border-emerald-600">Dashboard Pemohon ({currentUser.clinicType})</span>
-              <h1 className="text-xl sm:text-3xl font-extrabold mt-2">{currentUser.clinicName}</h1>
-              <p className="text-emerald-100 text-xs sm:text-sm mt-0.5">PJ: {currentUser.name} | WA: {currentUser.phone}</p>
-            </div>
-            <div className="bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/25">
-              <p className="text-[10px] sm:text-xs text-emerald-200 font-medium">Status Pengajuan</p>
-              <p className="text-xs sm:text-sm font-bold flex items-center space-x-1.5 mt-0.5">
-                <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 flex-shrink-0" />
-                <span>{currentUser.status}</span>
-              </p>
             </div>
           </div>
+        )}
 
-          <div className="bg-white rounded-3xl shadow-sm border border-amber-200 p-5 sm:p-8 bg-amber-50/30 space-y-5">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        {currentUser && currentUser.role !== 'admin' && (
+          <div className="w-full max-w-6xl space-y-5">
+            <div className="bg-gradient-to-r from-emerald-800 to-teal-800 rounded-3xl p-5 sm:p-8 text-white shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
               <div>
-                <div className="flex items-center space-x-2 text-amber-800 font-bold mb-1">
-                  <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600 flex-shrink-0" />
-                  <h2 className="text-sm sm:text-base">Menu Perbaikan / Tindak Lanjut Setelah Visitasi Lapangan</h2>
-                </div>
-                <p className="text-xs text-gray-600">
-                  Jika tim Dinas Kesehatan telah melakukan visitasi dan memberikan catatan perbaikan, silakan unggah dokumen/berkas perbaikan Anda di sini (PDF, maksimal 2 MB).
-                </p>
+                <span className="bg-emerald-700 text-emerald-100 text-[10px] sm:text-xs font-semibold px-2.5 py-1 rounded-full border border-emerald-600">Dashboard Pemohon ({currentUser.clinicType})</span>
+                <h1 className="text-xl sm:text-3xl font-extrabold mt-2">{currentUser.clinicName}</h1>
+                <p className="text-emerald-100 text-xs sm:text-sm mt-0.5">PJ: {currentUser.name} | WA: {currentUser.phone}</p>
               </div>
-              <div className="flex items-center space-x-2 w-full sm:w-auto">
-                {currentUser.visitRevision?.name && currentUser.visitRevision.name !== 'Belum diunggah' && (
-                  <button onClick={() => setPreviewDoc({ title: 'Berkas Perbaikan Visitasi', name: currentUser.visitRevision.name, url: currentUser.visitRevision.url, status: currentUser.visitRevision.status, note: currentUser.visitRevision.note })} className="text-xs bg-white text-emerald-700 border border-emerald-300 px-3 py-2.5 rounded-xl font-bold flex items-center space-x-1 cursor-pointer flex-shrink-0">
-                    <Eye className="w-3.5 h-3.5" /><span>Lihat</span>
-                  </button>
-                )}
-                <label className="cursor-pointer bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow transition flex items-center justify-center space-x-1.5 flex-grow sm:flex-grow-0">
-                  <Upload className="w-4 h-4 flex-shrink-0" />
-                  <span className="truncate">{currentUser.visitRevision?.name === 'Belum diunggah' ? 'Unggah Berkas Perbaikan' : 'Ganti Berkas Perbaikan'}</span>
-                  <input type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) handleUploadVisitRevision(f); }} />
-                </label>
+              <div className="bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/25">
+                <p className="text-[10px] sm:text-xs text-emerald-200 font-medium">Status Pengajuan</p>
+                <p className="text-xs sm:text-sm font-bold flex items-center space-x-1.5 mt-0.5">
+                  <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 flex-shrink-0" />
+                  <span>{currentUser.status}</span>
+                </p>
               </div>
             </div>
 
-            {currentUser.visitRevision?.name && currentUser.visitRevision.name !== 'Belum diunggah' && (
-              <div className="p-3 bg-white border border-amber-200 rounded-xl space-y-1">
-                <p className="text-xs text-emerald-700 font-bold">
-                  ✓ Berkas terunggah: {currentUser.visitRevision.name} (Diunggah: {currentUser.visitRevision.uploadedAt || '-'}) — <span className="underline">{currentUser.visitRevision.status}</span>
-                </p>
-                {currentUser.visitRevision.note && (
-                  <p className="text-xs text-red-700 font-medium">
-                    <strong>Catatan Admin:</strong> {currentUser.visitRevision.note}
-                  </p>
-                )}
+            <div className="bg-white rounded-3xl shadow-sm border border-amber-200 p-5 sm:p-8 bg-amber-50/30 space-y-5">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                  <div className="flex items-center space-x-2 text-amber-800 font-bold mb-1">
+                    <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600 flex-shrink-0" />
+                    <h2 className="text-sm sm:text-base">Menu Perbaikan / Tindak Lanjut Setelah Visitasi Lapangan</h2>
+                  </div>
+                  <p className="text-xs text-gray-600">Unggah dokumen/berkas perbaikan Anda di sini (PDF, maksimal 2 MB).</p>
+                </div>
+                <div className="flex items-center space-x-2 w-full sm:w-auto">
+                  {currentUser.visitRevision?.name && currentUser.visitRevision.name !== 'Belum diunggah' && (
+                    <button onClick={() => setPreviewDoc({ title: 'Berkas Perbaikan Visitasi', name: currentUser.visitRevision.name, url: currentUser.visitRevision.url, status: currentUser.visitRevision.status, note: currentUser.visitRevision.note })} className="text-xs bg-white text-emerald-700 border border-emerald-300 px-3 py-2.5 rounded-xl font-bold flex items-center space-x-1 cursor-pointer flex-shrink-0">
+                      <Eye className="w-3.5 h-3.5" /><span>Lihat</span>
+                    </button>
+                  )}
+                  <label className="cursor-pointer bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow transition flex items-center justify-center space-x-1.5 flex-grow sm:flex-grow-0">
+                    <Upload className="w-4 h-4 flex-shrink-0" />
+                    <span className="truncate">{currentUser.visitRevision?.name === 'Belum diunggah' ? 'Unggah Berkas Perbaikan' : 'Ganti Berkas Perbaikan'}</span>
+                    <input type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleUploadVisitRevision(f); }} />
+                  </label>
+                </div>
               </div>
-            )}
 
-            <div className="pt-4 border-t border-amber-200/60">
-              <div className="flex items-center space-x-2 text-emerald-900 font-bold mb-1">
-                <Video className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-700 flex-shrink-0" />
-                <h3 className="text-sm sm:text-base">Link Video Dokumentasi / Tinjauan Lapangan</h3>
-              </div>
-              <p className="text-xs text-gray-600 mb-3">
-                Masukkan tautan video (contoh: YouTube, Google Drive, atau tautan cloud lainnya) terkait profil klinik atau video pendukung peninjauan.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input 
-                  type="url" 
-                  placeholder="https://youtube.com/... atau https://drive.google.com/..." 
-                  value={videoLinkInput}
-                  onChange={(e) => setVideoLinkInput(e.target.value)}
-                  className="flex-grow px-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-                <button 
-                  type="button"
-                  onClick={handleSaveVideoLink}
-                  className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow transition cursor-pointer flex items-center justify-center space-x-1 flex-shrink-0"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Simpan Link Video</span>
-                </button>
-              </div>
-              {currentUser.videoLink && (
-                <div className="mt-2 flex items-center space-x-2 text-xs">
-                  <span className="text-gray-500">Tautan aktif:</span>
-                  <a href={currentUser.videoLink} target="_blank" rel="noopener noreferrer" className="text-emerald-700 font-bold hover:underline flex items-center space-x-1">
-                    <span>Buka Tautan Video</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+              {currentUser.visitRevision?.name && currentUser.visitRevision.name !== 'Belum diunggah' && (
+                <div className="p-3 bg-white border border-amber-200 rounded-xl space-y-1">
+                  <p className="text-xs text-emerald-700 font-bold">
+                    ✓ Berkas terunggah: {currentUser.visitRevision.name} (Diunggah: {currentUser.visitRevision.uploadedAt || '-'}) — <span className="underline">{currentUser.visitRevision.status}</span>
+                  </p>
+                  {currentUser.visitRevision.note && (
+                    <p className="text-xs text-red-700 font-medium"><strong>Catatan Admin:</strong> {currentUser.visitRevision.note}</p>
+                  )}
                 </div>
               )}
-            </div>
-          </div>
 
-          <div className="bg-white rounded-3xl shadow-sm border border-emerald-100 p-5 sm:p-8 space-y-4">
+              <div className="pt-4 border-t border-amber-200/60">
+                <div className="flex items-center space-x-2 text-emerald-900 font-bold mb-1">
+                  <Video className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-700 flex-shrink-0" />
+                  <h3 className="text-sm sm:text-base">Link Video Dokumentasi / Tinjauan Lapangan</h3>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2 mt-2">
+                  <input type="url" placeholder="https://youtube.com/... atau https://drive.google.com/..." value={videoLinkInput} onChange={(e) => setVideoLinkInput(e.target.value)} className="flex-grow px-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+                  <button type="button" onClick={handleSaveVideoLink} className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow transition cursor-pointer flex items-center justify-center space-x-1 flex-shrink-0">
+                    <Check className="w-4 h-4" /><span>Simpan Link Video</span>
+                  </button>
+                </div>
+                {currentUser.videoLink && (
+                  <div className="mt-2 flex items-center space-x-2 text-xs">
+                    <span className="text-gray-500">Tautan aktif:</span>
+                    <a href={currentUser.videoLink} target="_blank" rel="noopener noreferrer" className="text-emerald-700 font-bold hover:underline flex items-center space-x-1">
+                      <span>Buka Tautan Video</span><ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-3xl shadow-sm border border-emerald-100 p-5 sm:p-8 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-gray-900">Daftar 28 Berkas Persyaratan Perizinan Klinik</h2>
@@ -1098,16 +1029,7 @@ export default function App() {
                     { id: 'revision', label: 'Perbaikan' },
                     { id: 'verified', label: 'Terverifikasi' }
                   ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setUserDocFilter(tab.id)}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
-                        userDocFilter === tab.id
-                          ? 'bg-emerald-700 text-white shadow-xs'
-                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                      }`}
-                    >
+                    <button key={tab.id} type="button" onClick={() => setUserDocFilter(tab.id)} className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${userDocFilter === tab.id ? 'bg-emerald-700 text-white shadow-xs' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
                       {tab.label}
                     </button>
                   ))}
@@ -1126,12 +1048,9 @@ export default function App() {
                           <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold flex-shrink-0 ${
                             docInfo.status === 'Sudah Terverifikasi' ? 'bg-emerald-100 text-emerald-800' :
                             docInfo.status === 'Catatan Perbaikan' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
-                          }`}>
-                            {docInfo.status}
-                          </span>
+                          }`}>{docInfo.status}</span>
                         </div>
                         <p className="text-[11px] text-gray-500 mb-2">{item.desc}</p>
-
                         <div className="py-2 px-3 bg-white rounded-xl border border-gray-200 flex items-center justify-between mb-2">
                           <div className="flex items-center space-x-2 truncate pr-2">
                             <FileText className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
@@ -1143,7 +1062,6 @@ export default function App() {
                             </button>
                           )}
                         </div>
-
                         <div className="space-y-1 mb-2">
                           <div className="flex items-center justify-between text-[10px] text-gray-500 bg-gray-100/70 px-2.5 py-1 rounded-lg border border-gray-200">
                             <span className="flex items-center space-x-1"><Calendar className="w-3 h-3 text-blue-600" /><span>Unggah:</span></span>
@@ -1154,19 +1072,17 @@ export default function App() {
                             <span className="font-bold text-emerald-900">{docInfo.verifiedAt || '-'}</span>
                           </div>
                         </div>
-
                         {docInfo.note && (
                           <div className="mb-2 p-2 bg-red-50 border border-red-100 rounded-xl text-[11px] text-red-800">
                             <span className="font-bold">Catatan Verifikator:</span> {docInfo.note}
                           </div>
                         )}
                       </div>
-
                       <div className="pt-2 border-t border-gray-200 flex items-center justify-between">
                         <label className={`cursor-pointer bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold py-1.5 px-3 rounded-xl transition flex items-center space-x-1 shadow-sm ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}>
                           <Upload className="w-3 h-3" />
                           <span>{isUploading ? 'Mengunggah...' : (docInfo.name === 'Belum diunggah' ? 'Unggah PDF' : 'Ganti PDF')}</span>
-                          <input type="file" accept="application/pdf" disabled={isUploading} className="hidden" onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) handleUploadDoc(item.key, f); }} />
+                          <input type="file" accept="application/pdf" disabled={isUploading} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleUploadDoc(item.key, f); }} />
                         </label>
                         <span className="text-[10px] text-gray-400">Cloud Storage</span>
                       </div>
@@ -1174,396 +1090,268 @@ export default function App() {
                   );
                 })}
               </div>
-          </div>
-        </div>
-      )}
-
-      {/* DASHBOARD ADMIN DENGAN TEXTAREA CATATAN LEBIH LUAS */}
-      {currentUser && currentUser.role === 'admin' && (
-        <div className="w-full max-w-7xl space-y-6">
-          <div className="bg-gradient-to-r from-gray-900 via-emerald-950 to-teal-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div>
-              <span className="bg-emerald-800/80 text-emerald-200 text-xs font-semibold px-3 py-1 rounded-full border border-emerald-700">Panel Administrator</span>
-              <h1 className="text-xl sm:text-3xl font-extrabold mt-2">Verifikasi Berkas & Kelayakan Klinik</h1>
-              <p className="text-gray-300 text-xs mt-1">Dinas Kesehatan Kabupaten Badung • {currentDateFormatted}</p>
-            </div>
-            <button onClick={handleExportExcel} className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-lg transition flex items-center justify-center space-x-2 border border-emerald-500 cursor-pointer">
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Unduh Rekap Excel (.xlsx)</span>
-            </button>
-          </div>
-
-          {/* KARTU STATISTIK */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white rounded-3xl p-5 shadow-xs border border-emerald-100 flex items-center space-x-4">
-              <div className="w-14 h-14 bg-emerald-50 text-emerald-700 rounded-2xl flex items-center justify-center font-bold text-xl flex-shrink-0">{totalPengajuan}</div>
-              <div><p className="text-xs font-bold text-gray-400 uppercase tracking-wide">Total Pengajuan</p><p className="text-lg font-extrabold text-gray-900">{totalPengajuan} Klinik</p></div>
-            </div>
-            <div className="bg-white rounded-3xl p-5 shadow-xs border border-amber-100 flex items-center space-x-4">
-              <div className="w-14 h-14 bg-amber-50 text-amber-700 rounded-2xl flex items-center justify-center font-bold text-xl flex-shrink-0">{sedangDiperiksaCount}</div>
-              <div><p className="text-xs font-bold text-gray-400 uppercase tracking-wide">Sedang Diperiksa</p><p className="text-lg font-extrabold text-amber-700">{sedangDiperiksaCount} Klinik</p></div>
-            </div>
-            <div className="bg-white rounded-3xl p-5 shadow-xs border border-teal-100 flex items-center space-x-4">
-              <div className="w-14 h-14 bg-teal-50 text-teal-700 rounded-2xl flex items-center justify-center font-bold text-xl flex-shrink-0">{sudahTerverifikasiCount}</div>
-              <div><p className="text-xs font-bold text-gray-400 uppercase tracking-wide">Sudah Terverifikasi</p><p className="text-lg font-extrabold text-teal-700">{sudahTerverifikasiCount} Klinik</p></div>
             </div>
           </div>
+        )}
 
-          {/* TOMBOL AKSI CEPAT PILIH KLINIK (KHUSUS HP) */}
-          <div className="block lg:hidden">
-            <button 
-              onClick={() => setShowMobileClinicSelector(true)}
-              className="w-full bg-emerald-700 text-white font-bold p-4 rounded-2xl shadow-md flex items-center justify-between text-xs cursor-pointer"
-            >
-              <div className="flex items-center space-x-2 truncate pr-2">
-                <Building2 className="w-4 h-4 flex-shrink-0" />
-                <span className="truncate">Klinik Dipilih: <strong>{selectedClinic ? selectedClinic.clinicName : 'Pilih Klinik'}</strong></span>
+        {currentUser && currentUser.role === 'admin' && (
+          <div className="w-full max-w-7xl space-y-6">
+            <div className="bg-gradient-to-r from-gray-900 via-emerald-950 to-teal-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <span className="bg-emerald-800/80 text-emerald-200 text-xs font-semibold px-3 py-1 rounded-full border border-emerald-700">Panel Administrator</span>
+                <h1 className="text-xl sm:text-3xl font-extrabold mt-2">Verifikasi Berkas & Kelayakan Klinik</h1>
+                <p className="text-gray-300 text-xs mt-1">Dinas Kesehatan Kabupaten Badung • {currentDateFormatted}</p>
               </div>
-              <span className="bg-emerald-900 text-emerald-100 px-3 py-1 rounded-xl text-[10px] flex-shrink-0">Ganti Klinik ▾</span>
-            </button>
-          </div>
-
-          {/* GRID UTAMA ADMIN */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            
-            {/* SIDEBAR DAFTAR PEMOHON (DESKTOP) */}
-            <div className="hidden lg:flex lg:col-span-4 bg-white rounded-3xl shadow-xs border border-emerald-100 p-5 flex-col sticky top-24">
-              <div className="mb-4 pb-3 border-b border-gray-100">
-                <div className="flex justify-between items-center mb-3">
-                  <h2 className="text-xs font-extrabold text-gray-900 uppercase tracking-wider">Daftar Klinik Pemohon</h2>
-                  <span className="text-xs font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-xl border border-emerald-200">
-                    {users.length} Total
-                  </span>
-                </div>
-                <div className="relative">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                  <input 
-                    type="text"
-                    placeholder="Cari nama klinik..."
-                    value={adminSearchQuery}
-                    onChange={(e) => setAdminSearchQuery(e.target.value)}
-                    className="w-full bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
-                  />
-                </div>
-              </div>
-
-              {filteredAdminUsers.length === 0 ? (
-                <div className="text-center py-10 text-gray-400 text-xs">Tidak ada klinik yang cocok.</div>
-              ) : (
-                <div className="space-y-4 max-h-[540px] overflow-y-auto pr-1">
-                  {/* KELOMPOK 1: SEDANG DIPERIKSA */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between px-1">
-                      <span className="text-[11px] font-extrabold text-amber-800 uppercase tracking-wider">Sedang Diperiksa</span>
-                      <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
-                        {inReviewClinics.length}
-                      </span>
-                    </div>
-                    {inReviewClinics.length === 0 ? (
-                      <p className="text-[11px] text-gray-400 italic px-1">Tidak ada klinik yang sedang diperiksa.</p>
-                    ) : (
-                      <div className="space-y-2">{inReviewClinics.map(renderClinicItem)}</div>
-                    )}
-                  </div>
-
-                  {/* KELOMPOK 2: SUDAH TERVERIFIKASI */}
-                  <div className="space-y-2 pt-3 border-t border-gray-100">
-                    <div className="flex items-center justify-between px-1">
-                      <span className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wider">Sudah Terverifikasi</span>
-                      <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                        {verifiedClinics.length}
-                      </span>
-                    </div>
-                    {verifiedClinics.length === 0 ? (
-                      <p className="text-[11px] text-gray-400 italic px-1">Belum ada klinik yang terverifikasi.</p>
-                    ) : (
-                      <div className="space-y-2">{verifiedClinics.map(renderClinicItem)}</div>
-                    )}
-                  </div>
-                </div>
-              )}
+              <button onClick={handleExportExcel} className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-2xl font-bold text-xs shadow-lg transition flex items-center justify-center space-x-2 border border-emerald-500 cursor-pointer">
+                <FileSpreadsheet className="w-4 h-4" /><span>Unduh Rekap Excel (.xlsx)</span>
+              </button>
             </div>
 
-            {/* KONTEN UTAMA PANEL VERIFIKASI KLINIK */}
-            <div className="lg:col-span-8 bg-white rounded-3xl shadow-xs border border-emerald-100 p-5 sm:p-8 space-y-6">
-              {selectedClinic ? (
-                <>
-                  <div className="bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 rounded-2xl p-5 border border-emerald-200 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div className="space-y-1 truncate">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base sm:text-xl font-extrabold text-emerald-950 truncate">{selectedClinic.clinicName}</h2>
-                        <span className="bg-teal-200 text-teal-900 text-xs px-2.5 py-0.5 rounded-full font-bold">{selectedClinic.clinicType || 'Klinik Pratama'}</span>
-                      </div>
-                      <p className="text-xs text-gray-700 truncate">
-                        <strong>Penanggung Jawab:</strong> {selectedClinic.name} &bull; <strong>WhatsApp:</strong> {selectedClinic.phone}
-                      </p>
-                    </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white rounded-3xl p-5 shadow-xs border border-emerald-100 flex items-center space-x-4">
+                <div className="w-14 h-14 bg-emerald-50 text-emerald-700 rounded-2xl flex items-center justify-center font-bold text-xl">{totalPengajuan}</div>
+                <div><p className="text-xs font-bold text-gray-400 uppercase">Total Pengajuan</p><p className="text-lg font-extrabold text-gray-900">{totalPengajuan} Klinik</p></div>
+              </div>
+              <div className="bg-white rounded-3xl p-5 shadow-xs border border-amber-100 flex items-center space-x-4">
+                <div className="w-14 h-14 bg-amber-50 text-amber-700 rounded-2xl flex items-center justify-center font-bold text-xl">{sedangDiperiksaCount}</div>
+                <div><p className="text-xs font-bold text-gray-400 uppercase">Sedang Diperiksa</p><p className="text-lg font-extrabold text-amber-700">{sedangDiperiksaCount} Klinik</p></div>
+              </div>
+              <div className="bg-white rounded-3xl p-5 shadow-xs border border-teal-100 flex items-center space-x-4">
+                <div className="w-14 h-14 bg-teal-50 text-teal-700 rounded-2xl flex items-center justify-center font-bold text-xl">{sudahTerverifikasiCount}</div>
+                <div><p className="text-xs font-bold text-gray-400 uppercase">Sudah Terverifikasi</p><p className="text-lg font-extrabold text-teal-700">{sudahTerverifikasiCount} Klinik</p></div>
+              </div>
+            </div>
 
-                    <button onClick={() => handleDeleteUser(selectedClinic.id)} className="bg-red-50 hover:bg-red-100 text-red-700 px-3.5 py-2 rounded-xl text-xs font-bold border border-red-200 flex items-center space-x-1.5 cursor-pointer transition flex-shrink-0">
-                      <Trash2 className="w-4 h-4" /><span>Hapus Pemohon</span>
-                    </button>
+            <div className="block lg:hidden">
+              <button onClick={() => setShowMobileClinicSelector(true)} className="w-full bg-emerald-700 text-white font-bold p-4 rounded-2xl shadow-md flex items-center justify-between text-xs cursor-pointer">
+                <div className="flex items-center space-x-2 truncate pr-2">
+                  <Building2 className="w-4 h-4 flex-shrink-0" />
+                  <span className="truncate">Klinik Dipilih: <strong>{selectedClinic ? selectedClinic.clinicName : 'Pilih Klinik'}</strong></span>
+                </div>
+                <span className="bg-emerald-900 text-emerald-100 px-3 py-1 rounded-xl text-[10px]">Ganti Klinik ▾</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="hidden lg:flex lg:col-span-4 bg-white rounded-3xl shadow-xs border border-emerald-100 p-5 flex-col sticky top-24 max-h-[760px]">
+                <div className="mb-4 pb-3 border-b border-gray-100 space-y-2.5">
+                  <div className="flex justify-between items-center">
+                    <h2 className="text-xs font-extrabold text-gray-900 uppercase tracking-wider">Daftar Klinik Pemohon</h2>
+                    <span className="text-xs font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-xl border border-emerald-200">{users.length} Total</span>
                   </div>
-
-                  {/* TAB NAVIGASI ADMIN */}
-                  <div className="flex border-b border-gray-200 space-x-6">
-                    <button 
-                      onClick={() => setAdminActiveTab('documents')}
-                      className={`pb-3 text-xs font-extrabold transition border-b-2 cursor-pointer flex items-center space-x-2 ${
-                        adminActiveTab === 'documents' 
-                          ? 'border-emerald-700 text-emerald-800' 
-                          : 'border-transparent text-gray-400 hover:text-gray-700'
-                      }`}
-                    >
-                      <FileCheck2 className="w-4 h-4" />
-                      <span>Verifikasi 28 Dokumen Syarat</span>
-                    </button>
-                    <button 
-                      onClick={() => setAdminActiveTab('visit')}
-                      className={`pb-3 text-xs font-extrabold transition border-b-2 cursor-pointer flex items-center space-x-2 ${
-                        adminActiveTab === 'visit' 
-                          ? 'border-emerald-700 text-emerald-800' 
-                          : 'border-transparent text-gray-400 hover:text-gray-700'
-                      }`}
-                    >
-                      <Video className="w-4 h-4" />
-                      <span>Visitasi Lapangan & Video</span>
-                    </button>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                    <input type="text" placeholder="Cari nama klinik atau PJ..." value={adminSearchQuery} onChange={(e) => setAdminSearchQuery(e.target.value)} className="w-full bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </div>
+                  <div className="flex gap-1.5">
+                    {[
+                      { id: 'all', label: `Semua (${users.length})` },
+                      { id: 'Klinik Pratama', label: `Pratama (${pratamaCount})` },
+                      { id: 'Klinik Utama', label: `Utama (${utamaCount})` },
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setAdminClinicTypeFilter(tab.id)}
+                        className={`flex-1 py-1.5 px-2 rounded-xl text-[10px] font-extrabold transition cursor-pointer ${
+                          adminClinicTypeFilter === tab.id ? 'bg-emerald-700 text-white shadow-xs' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-                  {/* TAB 1: VERIFIKASI 28 DOKUMEN */}
-                  {adminActiveTab === 'documents' && (
-                    <div className="space-y-4 animate-fadeIn">
-                      <div className="flex justify-between items-center bg-gray-50 p-3.5 rounded-2xl border border-gray-200">
-                        <span className="text-xs font-bold text-gray-700">Status Kelengkapan Berkas (1 s.d 28)</span>
-                        <span className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-xl">
-                          {Object.values(selectedClinic.documents || {}).filter(d => d.status === 'Sudah Terverifikasi').length}/28 Berkas Valid
-                        </span>
-                      </div>
+                {renderSeparatedClinicSections()}
+              </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[580px] overflow-y-auto pr-1">
-                        {LIST_28_DOKUMEN.map((listItem) => {
-                          const docVal = selectedClinic.documents[listItem.key] || { name: 'Belum diunggah', url: '', status: 'Menunggu Verifikasi', note: '', verifiedAt: '-', uploadedAt: '-' };
-                          const isVerified = docVal.status === 'Sudah Terverifikasi';
-                          const isRevision = docVal.status === 'Catatan Perbaikan';
-
-                          return (
-                            <div key={listItem.key} className={`rounded-2xl p-4 border transition flex flex-col justify-between ${
-                              isVerified ? 'bg-emerald-50/20 border-emerald-200' : isRevision ? 'bg-red-50/20 border-red-200' : 'bg-gray-50 border-gray-200'
-                            }`}>
-                              <div>
-                                <div className="flex justify-between items-start mb-2 gap-2">
-                                  <span className="text-xs font-extrabold text-gray-900 leading-tight" title={listItem.title}>{listItem.title}</span>
-                                  <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold flex-shrink-0 ${
-                                    isVerified ? 'bg-emerald-100 text-emerald-900' : isRevision ? 'bg-red-100 text-red-900' : 'bg-amber-100 text-amber-900'
-                                  }`}>{docVal.status}</span>
-                                </div>
-
-                                <p className="text-[11px] font-medium text-gray-600 truncate mb-1">
-                                  File: <strong className="text-gray-900">{docVal.name}</strong>
-                                </p>
-                                
-                                <div className="text-[10px] text-gray-500 mb-2.5 flex items-center space-x-1">
-                                  <Calendar className="w-3 h-3 text-blue-600 inline" />
-                                  <span>Tgl Unggah: <strong className="text-gray-800">{docVal.uploadedAt || '-'}</strong></span>
-                                </div>
-                                
-                                <div className="flex items-center justify-between mb-3 bg-white p-2.5 rounded-xl border border-gray-100">
-                                  {docVal.name !== 'Belum diunggah' ? (
-                                    <button onClick={() => setPreviewDoc({ title: listItem.title, name: docVal.name, url: docVal.url, status: docVal.status, note: docVal.note, clinic: selectedClinic.clinicName })} className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl font-bold hover:bg-emerald-100 flex items-center space-x-1.5 cursor-pointer transition shadow-xs">
-                                      <Eye className="w-3.5 h-3.5" /><span>Pratinjau PDF</span>
-                                    </button>
-                                  ) : (
-                                    <span className="text-xs text-gray-400 italic">Belum diunggah pemohon</span>
-                                  )}
-                                  <span className="text-[10px] text-gray-500 font-medium">{docVal.verifiedAt !== '-' ? `Verif: ${docVal.verifiedAt}` : ''}</span>
-                                </div>
-
-                                <div className="space-y-2 pt-2 border-t border-gray-200">
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Sudah Terverifikasi', docVal.note)}
-                                      className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer ${
-                                        isVerified ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50'
-                                    }`}
-                                    >
-                                    <Check className="w-4 h-4" /><span>Valid</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Catatan Perbaikan', docVal.note)}
-                                      className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer ${
-                                        isRevision ? 'bg-red-600 text-white shadow-xs' : 'bg-white text-red-700 border border-red-300 hover:bg-red-50'
-                                    }`}
-                                    >
-                                    <X className="w-4 h-4" /><span>Perbaikan</span>
-                                    </button>
-                                  </div>
-
-                                  <NoteInputWithButton 
-                                    initialNote={docVal.note} 
-                                    docTitle={listItem.title}
-                                    onSaveNote={(text) => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, text)}
-                                    onDeleteNote={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, '')}
-                                  />
-                              </div>
-                            </div>
+              <div className="lg:col-span-8 bg-white rounded-3xl shadow-xs border border-emerald-100 p-5 sm:p-8 space-y-6">
+                {selectedClinic ? (
+                  <>
+                    <div className="bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 rounded-2xl p-5 border border-emerald-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                      <div className="space-y-1 truncate">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-base sm:text-xl font-extrabold text-emerald-950 truncate">{selectedClinic.clinicName}</h2>
+                          <span className="bg-teal-200 text-teal-900 text-xs px-2.5 py-0.5 rounded-full font-bold">{selectedClinic.clinicType || 'Klinik Pratama'}</span>
                         </div>
-                          );
-                      })}
+                        <p className="text-xs text-gray-700 truncate"><strong>Penanggung Jawab:</strong> {selectedClinic.name} &bull; <strong>WhatsApp:</strong> {selectedClinic.phone}</p>
                       </div>
+                      <button onClick={() => handleDeleteUser(selectedClinic.id)} className="bg-red-50 hover:bg-red-100 text-red-700 px-3.5 py-2 rounded-xl text-xs font-bold border border-red-200 flex items-center space-x-1.5 cursor-pointer flex-shrink-0">
+                        <Trash2 className="w-4 h-4" /><span>Hapus Pemohon</span>
+                      </button>
                     </div>
-                  )}
 
-                  {/* TAB 2: VISITASI & VIDEO */}
-                  {adminActiveTab === 'visit' && (
-                    <div className="space-y-5 animate-fadeIn bg-gray-50/80 p-5 rounded-3xl border border-gray-200">
+                    <div className="flex border-b border-gray-200 space-x-6">
+                      <button onClick={() => setAdminActiveTab('documents')} className={`pb-3 text-xs font-extrabold transition border-b-2 cursor-pointer flex items-center space-x-2 ${adminActiveTab === 'documents' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-gray-400 hover:text-gray-700'}`}>
+                        <FileCheck2 className="w-4 h-4" /><span>Verifikasi 28 Dokumen Syarat</span>
+                      </button>
+                      <button onClick={() => setAdminActiveTab('visit')} className={`pb-3 text-xs font-extrabold transition border-b-2 cursor-pointer flex items-center space-x-2 ${adminActiveTab === 'visit' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-gray-400 hover:text-gray-700'}`}>
+                        <Video className="w-4 h-4" /><span>Visitasi Lapangan & Video</span>
+                      </button>
+                    </div>
+
+                    {adminActiveTab === 'documents' && (
+                      <div className="space-y-4">
+                        <div className="flex justify-between items-center bg-gray-50 p-3.5 rounded-2xl border border-gray-200">
+                          <span className="text-xs font-bold text-gray-700">Status Kelengkapan Berkas (1 s.d 28)</span>
+                          <span className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-xl">
+                            {Object.values(selectedClinic.documents || {}).filter(d => d.status === 'Sudah Terverifikasi').length}/28 Berkas Valid
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[580px] overflow-y-auto pr-1">
+                          {LIST_28_DOKUMEN.map((listItem) => {
+                            const docVal = selectedClinic.documents[listItem.key] || { name: 'Belum diunggah', url: '', status: 'Menunggu Verifikasi', note: '', verifiedAt: '-', uploadedAt: '-' };
+                            const isVerified = docVal.status === 'Sudah Terverifikasi';
+                            const isRevision = docVal.status === 'Catatan Perbaikan';
+                            return (
+                              <div key={listItem.key} className={`rounded-2xl p-4 border transition flex flex-col justify-between ${isVerified ? 'bg-emerald-50/20 border-emerald-200' : isRevision ? 'bg-red-50/20 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
+                                <div>
+                                  <div className="flex justify-between items-start mb-2 gap-2">
+                                    <span className="text-xs font-extrabold text-gray-900 leading-tight">{listItem.title}</span>
+                                    <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold flex-shrink-0 ${isVerified ? 'bg-emerald-100 text-emerald-900' : isRevision ? 'bg-red-100 text-red-900' : 'bg-amber-100 text-amber-900'}`}>{docVal.status}</span>
+                                  </div>
+                                  <p className="text-[11px] font-medium text-gray-600 truncate mb-1">File: <strong className="text-gray-900">{docVal.name}</strong></p>
+                                  <div className="text-[10px] text-gray-500 mb-2.5 flex items-center space-x-1">
+                                    <Calendar className="w-3 h-3 text-blue-600 inline" />
+                                    <span>Tgl Unggah: <strong className="text-gray-800">{docVal.uploadedAt || '-'}</strong></span>
+                                  </div>
+                                  <div className="flex items-center justify-between mb-3 bg-white p-2.5 rounded-xl border border-gray-100">
+                                    {docVal.name !== 'Belum diunggah' ? (
+                                      <button onClick={() => setPreviewDoc({ title: listItem.title, name: docVal.name, url: docVal.url, status: docVal.status, note: docVal.note, clinic: selectedClinic.clinicName })} className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl font-bold hover:bg-emerald-100 flex items-center space-x-1.5 cursor-pointer">
+                                        <Eye className="w-3.5 h-3.5" /><span>Pratinjau PDF</span>
+                                      </button>
+                                    ) : <span className="text-xs text-gray-400 italic">Belum diunggah pemohon</span>}
+                                    <span className="text-[10px] text-gray-500 font-medium">{docVal.verifiedAt !== '-' ? `Verif: ${docVal.verifiedAt}` : ''}</span>
+                                  </div>
+                                  <div className="space-y-2 pt-2 border-t border-gray-200">
+                                    <div className="grid grid-cols-2 gap-2">
+                                      <button type="button" onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Sudah Terverifikasi', docVal.note)} className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer ${isVerified ? 'bg-emerald-700 text-white' : 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50'}`}>
+                                        <Check className="w-4 h-4" /><span>Valid</span>
+                                      </button>
+                                      <button type="button" onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Catatan Perbaikan', docVal.note)} className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer ${isRevision ? 'bg-red-600 text-white' : 'bg-white text-red-700 border border-red-300 hover:bg-red-50'}`}>
+                                        <X className="w-4 h-4" /><span>Perbaikan</span>
+                                      </button>
+                                    </div>
+                                    <NoteInputWithButton
+                                      initialNote={docVal.note}
+                                      docTitle={listItem.title}
+                                      onSaveNote={(text) => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, text)}
+                                      onDeleteNote={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, '')}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {adminActiveTab === 'visit' && (
+                      <div className="space-y-5 bg-gray-50/80 p-5 rounded-3xl border border-gray-200">
                         <div>
                           <h3 className="text-sm font-extrabold text-gray-900 mb-1">Verifikasi Tindak Lanjut Visitasi Lapangan</h3>
                           <p className="text-xs text-gray-500">Periksa dokumen koreksi hasil kunjungan lapangan serta tautan video dokumentasi klinik.</p>
-                      </div>
-
+                        </div>
                         <div className="bg-white p-5 rounded-2xl border border-gray-200 space-y-4">
                           <div className="flex justify-between items-center">
                             <span className="text-xs font-bold text-gray-800">Berkas PDF Perbaikan Visitasi</span>
-                            <span className={`text-[10px] px-3 py-1 rounded-full font-bold ${
-                              selectedClinic.visitRevision?.status === 'Sudah Terverifikasi' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'
-                            }`}>
+                            <span className={`text-[10px] px-3 py-1 rounded-full font-bold ${selectedClinic.visitRevision?.status === 'Sudah Terverifikasi' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}`}>
                               {selectedClinic.visitRevision?.status || 'Belum Ada'}
                             </span>
-                        </div>
-
+                          </div>
                           {selectedClinic.visitRevision?.name && selectedClinic.visitRevision.name !== 'Belum diunggah' ? (
                             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-emerald-50/50 p-3.5 rounded-xl border border-emerald-100 gap-3">
                               <div>
                                 <span className="text-xs font-medium text-gray-700 block truncate">{selectedClinic.visitRevision.name}</span>
                                 <span className="text-[10px] text-gray-500">Diunggah: {selectedClinic.visitRevision.uploadedAt || '-'}</span>
                               </div>
-                              <button 
-                                onClick={() => setPreviewDoc({ title: 'Perbaikan Visitasi — ' + selectedClinic.clinicName, name: selectedClinic.visitRevision.name, url: selectedClinic.visitRevision.url, status: selectedClinic.visitRevision.status, note: selectedClinic.visitRevision.note })} 
-                                className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl font-bold flex items-center space-x-1.5 cursor-pointer shadow-xs flex-shrink-0"
-                              >
+                              <button onClick={() => setPreviewDoc({ title: 'Perbaikan Visitasi — ' + selectedClinic.clinicName, name: selectedClinic.visitRevision.name, url: selectedClinic.visitRevision.url, status: selectedClinic.visitRevision.status, note: selectedClinic.visitRevision.note })} className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-xl font-bold flex items-center space-x-1.5 cursor-pointer">
                                 <Eye className="w-4 h-4" /><span>Lihat Berkas</span>
                               </button>
                             </div>
-                          ) : (
-                            <p className="text-xs text-gray-400 italic">Pemohon belum mengunggah berkas perbaikan visitasi.</p>
-                        )}
+                          ) : <p className="text-xs text-gray-400 italic">Pemohon belum mengunggah berkas perbaikan visitasi.</p>}
 
                           {selectedClinic.visitRevision?.name && selectedClinic.visitRevision.name !== 'Belum diunggah' && (
                             <div className="space-y-3 pt-3 border-t border-gray-100">
-                              <textarea 
-                                rows="3"
-                                placeholder="Tulis catatan perbaikan visitasi secara detail di sini..."
-                                value={visitNoteInput}
-                                onChange={(e) => setVisitNoteInput(e.target.value)}
-                                className="w-full text-xs bg-white border border-gray-300 rounded-xl p-3 focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none"
-                              />
+                              <textarea rows={3} placeholder="Tulis catatan perbaikan visitasi secara detail di sini..." value={visitNoteInput} onChange={(e) => setVisitNoteInput(e.target.value)} className="w-full text-xs bg-white border border-gray-300 rounded-xl p-3 focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none" />
                               <div className="flex flex-col sm:flex-row gap-2.5">
-                                <button 
-                                  type="button"
-                                  onClick={() => handleAdminUpdateVisitStatus(selectedClinic.id, 'Sudah Terverifikasi')}
-                                  className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-3 rounded-xl shadow-xs transition cursor-pointer flex items-center justify-center space-x-1.5"
-                                >
-                                  <Check className="w-4 h-4" />
-                                  <span>Valid / Terverifikasi</span>
+                                <button type="button" onClick={() => handleAdminUpdateVisitStatus(selectedClinic.id, 'Sudah Terverifikasi')} className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-3 rounded-xl cursor-pointer flex items-center justify-center space-x-1.5">
+                                  <Check className="w-4 h-4" /><span>Valid / Terverifikasi</span>
                                 </button>
-                                <button 
-                                  type="button"
-                                  onClick={() => handleAdminUpdateVisitStatus(selectedClinic.id, 'Catatan Perbaikan Visitasi')}
-                                  className="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold text-xs py-3 rounded-xl shadow-xs transition cursor-pointer flex items-center justify-center space-x-1.5"
-                                >
-                                  <X className="w-4 h-4" />
-                                  <span>Minta Perbaikan</span>
+                                <button type="button" onClick={() => handleAdminUpdateVisitStatus(selectedClinic.id, 'Catatan Perbaikan Visitasi')} className="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold text-xs py-3 rounded-xl cursor-pointer flex items-center justify-center space-x-1.5">
+                                  <X className="w-4 h-4" /><span>Minta Perbaikan</span>
                                 </button>
                               </div>
                             </div>
-                        )}
-                      </div>
-
+                          )}
+                        </div>
                         <div className="bg-white p-5 rounded-2xl border border-gray-200 space-y-3">
                           <span className="text-xs font-bold text-gray-800">Tautan Video Dokumentasi Lapangan</span>
                           {selectedClinic.videoLink ? (
                             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-gray-50 p-3.5 rounded-xl border border-gray-200 gap-3">
                               <span className="text-xs text-emerald-900 font-medium truncate">{selectedClinic.videoLink}</span>
-                              <a href={selectedClinic.videoLink} target="_blank" rel="noopener noreferrer" className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl font-bold flex items-center space-x-1.5 shadow-xs flex-shrink-0">
-                                <span>Buka Video</span>
-                                <ExternalLink className="w-3.5 h-3.5" />
+                              <a href={selectedClinic.videoLink} target="_blank" rel="noopener noreferrer" className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl font-bold flex items-center space-x-1.5">
+                                <span>Buka Video</span><ExternalLink className="w-3.5 h-3.5" />
                               </a>
                             </div>
-                        ) : (
-                            <p className="text-xs text-gray-400 italic">Pemohon belum mencantumkan link video.</p>
-                        )}
+                          ) : <p className="text-xs text-gray-400 italic">Pemohon belum mencantumkan link video.</p>}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
                   </>
-                  ) : (
-                    <div className="text-center py-20 text-gray-400 text-xs">Pilih salah satu klinik pada panel di sebelah kiri untuk mulai memverifikasi berkas.</div>
-                  )}
-                </div>
+                ) : (
+                  <div className="text-center py-20 text-gray-400 text-xs">Pilih salah satu klinik pada panel di sebelah kiri untuk mulai memverifikasi berkas.</div>
+                )}
+              </div>
             </div>
           </div>
-      )}
-    </main>
+        )}
+      </main>
 
-    {/* MODAL PRATINJAU PDF */}
-    {previewDoc && (
-      <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-        <div className="bg-white rounded-3xl max-w-4xl w-full h-[90vh] p-4 sm:p-6 shadow-2xl border border-emerald-100 flex flex-col justify-between">
-          <div className="flex justify-between items-center pb-3 border-b border-gray-100">
-            <div>
-              <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">Pratinjau Dokumen PDF</span>
-              <h3 className="text-sm sm:text-lg font-extrabold text-gray-900 mt-1 truncate max-w-xs sm:max-w-xl">{previewDoc.title}</h3>
-              {previewDoc.clinic && <p className="text-xs text-gray-500">Klinik: {previewDoc.clinic}</p>}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-3xl max-w-4xl w-full h-[90vh] p-4 sm:p-6 shadow-2xl border border-emerald-100 flex flex-col justify-between">
+            <div className="flex justify-between items-center pb-3 border-b border-gray-100">
+              <div>
+                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">Pratinjau Dokumen PDF</span>
+                <h3 className="text-sm sm:text-lg font-extrabold text-gray-900 mt-1 truncate max-w-xs sm:max-w-xl">{previewDoc.title}</h3>
+                {previewDoc.clinic && <p className="text-xs text-gray-500">Klinik: {previewDoc.clinic}</p>}
+              </div>
+              <button onClick={() => setPreviewDoc(null)} className="w-9 h-9 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center text-gray-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
             </div>
-            <button onClick={() => setPreviewDoc(null)} className="w-9 h-9 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center text-gray-700 transition cursor-pointer flex-shrink-0">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="my-3 flex-grow bg-gray-100 rounded-2xl overflow-y-auto border border-gray-200 relative flex flex-col">
-            {previewDoc.url ? (
-              <>
-                <div className="bg-emerald-900 text-white text-[11px] p-2 px-3 sm:px-4 flex justify-between items-center flex-shrink-0 gap-2">
-                  <span className="truncate">Geser atau buka layar penuh untuk melihat seluruh halaman.</span>
-                  <a 
-                    href={previewDoc.url} 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-bold flex items-center space-x-1 flex-shrink-0"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>Layar Penuh</span>
-                  </a>
+            <div className="my-3 flex-grow bg-gray-100 rounded-2xl overflow-y-auto border border-gray-200 flex flex-col">
+              {previewDoc.url ? (
+                <>
+                  <div className="bg-emerald-900 text-white text-[11px] p-2 px-3 sm:px-4 flex justify-between items-center gap-2">
+                    <span className="truncate">Geser atau buka layar penuh untuk melihat seluruh halaman.</span>
+                    <a href={previewDoc.url} target="_blank" rel="noopener noreferrer" className="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-bold flex items-center space-x-1">
+                      <Download className="w-3 h-3" /><span>Layar Penuh</span>
+                    </a>
+                  </div>
+                  <iframe src={`${previewDoc.url}#view=FitH`} title="PDF Preview" className="w-full flex-grow min-h-[450px]" />
+                </>
+              ) : (
+                <div className="text-center p-6 text-gray-500 my-auto">
+                  <FileText className="w-12 h-12 text-gray-400 mx-auto mb-2" />
+                  <p className="text-sm font-bold">File PDF belum diunggah atau menggunakan file bawaan demo.</p>
                 </div>
-                 
-                <iframe 
-                  src={`${previewDoc.url}#view=FitH`} 
-                  title="PDF Preview" 
-                  className="w-full flex-grow min-h-[450px]" 
-                />
-              </>
-            ) : (
-              <div className="text-center p-6 text-gray-500 my-auto">
-                <FileText className="w-12 h-12 text-gray-400 mx-auto mb-2" />
-                <p className="text-sm font-bold">File PDF belum diunggah atau menggunakan file bawaan demo.</p>
+              )}
+            </div>
+            {previewDoc.note && (
+              <div className="p-2.5 bg-red-50 border border-red-100 rounded-xl text-xs text-red-800 mb-2">
+                <span className="font-bold">Catatan Perbaikan:</span> {previewDoc.note}
               </div>
             )}
-          </div>
-
-          {previewDoc.note && (
-            <div className="p-2.5 bg-red-50 border border-red-100 rounded-xl text-xs text-red-800 mb-2 flex-shrink-0">
-              <span className="font-bold">Catatan Perbaikan:</span> {previewDoc.note}
+            <div className="pt-2 border-t border-gray-100 flex justify-between items-center">
+              <span className="text-xs text-gray-500">Status: <strong className="text-emerald-700">{previewDoc.status}</strong></span>
+              <button onClick={() => setPreviewDoc(null)} className="bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold px-5 py-2 rounded-xl text-xs cursor-pointer">Tutup</button>
             </div>
-          )}
-
-          <div className="pt-2 border-t border-gray-100 flex justify-between items-center flex-shrink-0">
-            <span className="text-xs text-gray-500">Status: <strong className="text-emerald-700">{previewDoc.status}</strong></span>
-            <button onClick={() => setPreviewDoc(null)} className="bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold px-5 py-2 rounded-xl text-xs transition cursor-pointer">Tutup</button>
           </div>
         </div>
-      </div>
       )}
 
       <footer className="bg-white border-t border-emerald-100 py-6 mt-12">
