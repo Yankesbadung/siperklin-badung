@@ -740,6 +740,7 @@ export default function App() {
     return matchesQuery && matchesType;
   });
 
+  const allGroups = splitClinicsByStatus(filteredAdminUsers);
   const pratamaGroups = splitClinicsByStatus(
     filteredAdminUsers.filter(u => (u.clinicType || 'Klinik Pratama') === 'Klinik Pratama')
   );
@@ -833,25 +834,40 @@ export default function App() {
   );
 
   const renderSeparatedClinicSections = () => {
+    const allTotal = allGroups.verified.length + allGroups.revision.length + allGroups.inReview.length;
     const pratamaTotal = pratamaGroups.verified.length + pratamaGroups.revision.length + pratamaGroups.inReview.length;
     const utamaTotal = utamaGroups.verified.length + utamaGroups.revision.length + utamaGroups.inReview.length;
 
-    return (
-      <div className="space-y-5 overflow-y-auto pr-1 flex-grow">
-        {(adminClinicTypeFilter === 'all' || adminClinicTypeFilter === 'Klinik Pratama') && (
+    if (adminClinicTypeFilter === 'all') {
+      return (
+        <div className="space-y-5 overflow-y-auto pr-1 flex-grow">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between px-1 py-1 bg-emerald-50 rounded-xl border border-emerald-200">
-              <span className="text-[11px] font-extrabold text-emerald-900 uppercase tracking-wider">Khusus Klinik Pratama</span>
+              <span className="text-[11px] font-extrabold text-emerald-900 uppercase tracking-wider">SEMUA DAFTAR KLINIK</span>
+              <span className="text-[10px] font-bold bg-emerald-700 text-white px-2 py-0.5 rounded-full">{allTotal}</span>
+            </div>
+            {renderStatusSubgroups(allGroups)}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-5 overflow-y-auto pr-1 flex-grow">
+        {adminClinicTypeFilter === 'Klinik Pratama' && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between px-1 py-1 bg-emerald-50 rounded-xl border border-emerald-200">
+              <span className="text-[11px] font-extrabold text-emerald-900 uppercase tracking-wider">KHUSUS KLINIK PRATAMA</span>
               <span className="text-[10px] font-bold bg-emerald-700 text-white px-2 py-0.5 rounded-full">{pratamaTotal}</span>
             </div>
             {renderStatusSubgroups(pratamaGroups)}
           </div>
         )}
 
-        {(adminClinicTypeFilter === 'all' || adminClinicTypeFilter === 'Klinik Utama') && (
-          <div className="space-y-2.5 pt-3 border-t border-gray-100">
+        {adminClinicTypeFilter === 'Klinik Utama' && (
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between px-1 py-1 bg-teal-50 rounded-xl border border-teal-200">
-              <span className="text-[11px] font-extrabold text-teal-900 uppercase tracking-wider">Khusus Klinik Utama</span>
+              <span className="text-[11px] font-extrabold text-teal-900 uppercase tracking-wider">KHUSUS KLINIK UTAMA</span>
               <span className="text-[10px] font-bold bg-teal-700 text-white px-2 py-0.5 rounded-full">{utamaTotal}</span>
             </div>
             {renderStatusSubgroups(utamaGroups)}
