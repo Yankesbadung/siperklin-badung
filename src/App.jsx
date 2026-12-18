@@ -101,6 +101,17 @@ const splitClinicsByStatus = (list = []) => {
   return { verified, revision, inReview };
 };
 
+const getClinicVerifiedDate = (clinic) => {
+  const visitVerifiedAt = clinic.visitRevision?.verifiedAt;
+  if (visitVerifiedAt && visitVerifiedAt !== '-') {
+    return visitVerifiedAt;
+  }
+  const docDates = Object.values(clinic.documents || {})
+    .map((d) => d?.verifiedAt)
+    .filter((dt) => dt && dt !== '-');
+  return docDates.length > 0 ? docDates[docDates.length - 1] : '-';
+};
+
 function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle = 'Catatan Perbaikan Dokumen' }) {
   const [text, setText] = useState(initialNote || '');
   const [isDirty, setIsDirty] = useState(false);
@@ -649,27 +660,68 @@ export default function App() {
 
   const handleExportExcel = () => {
     if (users.length === 0) return alert('Tidak ada data rekapitulasi untuk diunduh.');
-    const dataToExport = users.map((u, index) => {
+
+    const mapClinicRow = (u, index) => {
       const totalUploaded = Object.values(u.documents || {}).filter(d => d.name !== 'Belum diunggah').length;
+      const totalVerified = Object.values(u.documents || {}).filter(d => d.status === 'Sudah Terverifikasi').length;
       return {
         No: index + 1,
         'Tanggal Pendaftaran': u.created_at ? new Date(u.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-',
+        'Tanggal Terverifikasi': getClinicVerifiedDate(u),
         'Nama Klinik': u.clinicName,
         'Jenis Klinik': u.clinicType || 'Klinik Pratama',
         'Penanggung Jawab': u.name,
         'Email': u.email,
         'No. WhatsApp': u.phone,
         'Status Pengajuan': u.status,
-        'Dokumen Terunggah (Dari 28)': `${totalUploaded} / 28 Dokumen`,
+        'Dokumen Terverifikasi': `${totalVerified} / 28 Dokumen`,
+        'Dokumen Terunggah': `${totalUploaded} / 28 Dokumen`,
         'Berkas Perbaikan Visitasi': u.visitRevision?.name && u.visitRevision.name !== 'Belum diunggah' ? `${u.visitRevision.name} (${u.visitRevision.status})` : 'Belum Ada',
         'Link Video': u.videoLink || '-'
       };
-    });
-    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+    };
+
+    const pratamaList = users.filter(u => (u.clinicType || 'Klinik Pratama') === 'Klinik Pratama');
+    const utamaList = users.filter(u => u.clinicType === 'Klinik Utama');
+
+    const pratamaGroups = splitClinicsByStatus(pratamaList);
+    const utamaGroups = splitClinicsByStatus(utamaList);
+
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Pengajuan Klinik');
+
+    const sheetsToCreate = [
+      { name: 'Pratama - Diperiksa', rows: pratamaGroups.inReview },
+      { name: 'Pratama - Perbaikan', rows: pratamaGroups.revision },
+      { name: 'Pratama - Terverifikasi', rows: pratamaGroups.verified },
+      { name: 'Utama - Diperiksa', rows: utamaGroups.inReview },
+      { name: 'Utama - Perbaikan', rows: utamaGroups.revision },
+      { name: 'Utama - Terverifikasi', rows: utamaGroups.verified },
+    ];
+
+    sheetsToCreate.forEach(({ name, rows }) => {
+      const formattedRows = rows.length > 0
+        ? rows.map((u, idx) => mapClinicRow(u, idx))
+        : [{
+            No: '-',
+            'Tanggal Pendaftaran': '-',
+            'Tanggal Terverifikasi': '-',
+            'Nama Klinik': 'Belum ada data',
+            'Jenis Klinik': name.startsWith('Pratama') ? 'Klinik Pratama' : 'Klinik Utama',
+            'Penanggung Jawab': '-',
+            'Email': '-',
+            'No. WhatsApp': '-',
+            'Status Pengajuan': '-',
+            'Dokumen Terverifikasi': '-',
+            'Dokumen Terunggah': '-',
+            'Berkas Perbaikan Visitasi': '-',
+            'Link Video': '-'
+          }];
+      const worksheet = XLSX.utils.json_to_sheet(formattedRows);
+      XLSX.utils.book_append_sheet(workbook, worksheet, name);
+    });
+
     XLSX.writeFile(workbook, `Rekap_Pengajuan_SIPERKLIN_${new Date().toISOString().split('T')[0]}.xlsx`);
-    showNotification('Rekap Excel berhasil diunduh!');
+    showNotification('Rekap Excel terpisah (Pratama/Utama & Status) berhasil diunduh!');
   };
 
   const totalPengajuan = users.length;
