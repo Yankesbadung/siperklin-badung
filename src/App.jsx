@@ -83,6 +83,24 @@ const safeParseStoredUser = () => {
   }
 };
 
+const splitClinicsByStatus = (list = []) => {
+  const verified = [];
+  const revision = [];
+  const inReview = [];
+
+  list.forEach((u) => {
+    if (u.status === 'Sudah Terverifikasi') {
+      verified.push(u);
+    } else if (u.status === 'Catatan Perbaikan' || u.status === 'Catatan Perbaikan Visitasi') {
+      revision.push(u);
+    } else {
+      inReview.push(u);
+    }
+  });
+
+  return { verified, revision, inReview };
+};
+
 function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle = 'Catatan Perbaikan Dokumen' }) {
   const [text, setText] = useState(initialNote || '');
   const [isDirty, setIsDirty] = useState(false);
@@ -264,7 +282,7 @@ export default function App() {
   const [visitNoteInput, setVisitNoteInput] = useState('');
   const [adminActiveTab, setAdminActiveTab] = useState('documents');
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
-  const [adminClinicTypeFilter, setAdminClinicTypeFilter] = useState('all'); // 'all' | 'Klinik Pratama' | 'Klinik Utama'
+  const [adminClinicTypeFilter, setAdminClinicTypeFilter] = useState('all');
 
   const [showMobileClinicSelector, setShowMobileClinicSelector] = useState(false);
   const [notification, setNotification] = useState(null);
@@ -670,8 +688,12 @@ export default function App() {
     return matchesQuery && matchesType;
   });
 
-  const pratamaClinics = filteredAdminUsers.filter(u => (u.clinicType || 'Klinik Pratama') === 'Klinik Pratama');
-  const utamaClinics = filteredAdminUsers.filter(u => u.clinicType === 'Klinik Utama');
+  const pratamaGroups = splitClinicsByStatus(
+    filteredAdminUsers.filter(u => (u.clinicType || 'Klinik Pratama') === 'Klinik Pratama')
+  );
+  const utamaGroups = splitClinicsByStatus(
+    filteredAdminUsers.filter(u => u.clinicType === 'Klinik Utama')
+  );
 
   const selectedClinic = users.find(u => u.id === selectedAdminClinicId) || users[0];
 
@@ -686,6 +708,7 @@ export default function App() {
   const renderClinicItem = (u) => {
     const isSelected = selectedClinic && selectedClinic.id === u.id;
     const verifiedCount = Object.values(u.documents || {}).filter(d => d.status === 'Sudah Terverifikasi').length;
+    const isRevision = u.status === 'Catatan Perbaikan' || u.status === 'Catatan Perbaikan Visitasi';
     return (
       <div
         key={u.id}
@@ -699,8 +722,13 @@ export default function App() {
           <p className={`text-[11px] truncate mt-0.5 ${isSelected ? 'text-emerald-100' : 'text-gray-500'}`}>PJ: {u.name}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold ${
-              isSelected ? 'bg-emerald-800 text-emerald-100 border border-emerald-600'
-                : (u.status === 'Sudah Terverifikasi' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')
+              isSelected
+                ? 'bg-emerald-800 text-emerald-100 border border-emerald-600'
+                : u.status === 'Sudah Terverifikasi'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : isRevision
+                    ? 'bg-red-100 text-red-800'
+                    : 'bg-amber-100 text-amber-800'
             }`}>{u.status}</span>
             <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isSelected ? 'bg-emerald-800/80 text-white' : 'bg-gray-200 text-gray-700'}`}>
               Doc: {verifiedCount}/28
@@ -712,37 +740,74 @@ export default function App() {
     );
   };
 
-  const renderSeparatedClinicSections = () => (
-    <div className="space-y-5 overflow-y-auto pr-1 flex-grow">
-      {(adminClinicTypeFilter === 'all' || adminClinicTypeFilter === 'Klinik Pratama') && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wider">Khusus Klinik Pratama</span>
-            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">{pratamaClinics.length}</span>
-          </div>
-          {pratamaClinics.length > 0 ? (
-            <div className="space-y-2">{pratamaClinics.map(renderClinicItem)}</div>
-          ) : (
-            <p className="text-[11px] text-gray-400 italic px-1">Tidak ada Klinik Pratama yang cocok.</p>
-          )}
+  const renderStatusSubgroups = (groups) => (
+    <div className="space-y-3 pl-1">
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[10px] font-extrabold text-emerald-800 uppercase">Terverifikasi</span>
+          <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">{groups.verified.length}</span>
         </div>
-      )}
+        {groups.verified.length > 0 ? (
+          <div className="space-y-1.5">{groups.verified.map(renderClinicItem)}</div>
+        ) : (
+          <p className="text-[10px] text-gray-400 italic px-1">Belum ada.</p>
+        )}
+      </div>
 
-      {(adminClinicTypeFilter === 'all' || adminClinicTypeFilter === 'Klinik Utama') && (
-        <div className="space-y-2 pt-3 border-t border-gray-100">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-extrabold text-teal-800 uppercase tracking-wider">Khusus Klinik Utama</span>
-            <span className="text-[10px] font-bold bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full">{utamaClinics.length}</span>
-          </div>
-          {utamaClinics.length > 0 ? (
-            <div className="space-y-2">{utamaClinics.map(renderClinicItem)}</div>
-          ) : (
-            <p className="text-[11px] text-gray-400 italic px-1">Tidak ada Klinik Utama yang cocok.</p>
-          )}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[10px] font-extrabold text-red-700 uppercase">Catatan Perbaikan</span>
+          <span className="text-[10px] font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">{groups.revision.length}</span>
         </div>
-      )}
+        {groups.revision.length > 0 ? (
+          <div className="space-y-1.5">{groups.revision.map(renderClinicItem)}</div>
+        ) : (
+          <p className="text-[10px] text-gray-400 italic px-1">Tidak ada.</p>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[10px] font-extrabold text-amber-800 uppercase">Sedang Diperiksa</span>
+          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">{groups.inReview.length}</span>
+        </div>
+        {groups.inReview.length > 0 ? (
+          <div className="space-y-1.5">{groups.inReview.map(renderClinicItem)}</div>
+        ) : (
+          <p className="text-[10px] text-gray-400 italic px-1">Tidak ada.</p>
+        )}
+      </div>
     </div>
   );
+
+  const renderSeparatedClinicSections = () => {
+    const pratamaTotal = pratamaGroups.verified.length + pratamaGroups.revision.length + pratamaGroups.inReview.length;
+    const utamaTotal = utamaGroups.verified.length + utamaGroups.revision.length + utamaGroups.inReview.length;
+
+    return (
+      <div className="space-y-5 overflow-y-auto pr-1 flex-grow">
+        {(adminClinicTypeFilter === 'all' || adminClinicTypeFilter === 'Klinik Pratama') && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between px-1 py-1 bg-emerald-50 rounded-xl border border-emerald-200">
+              <span className="text-[11px] font-extrabold text-emerald-900 uppercase tracking-wider">Khusus Klinik Pratama</span>
+              <span className="text-[10px] font-bold bg-emerald-700 text-white px-2 py-0.5 rounded-full">{pratamaTotal}</span>
+            </div>
+            {renderStatusSubgroups(pratamaGroups)}
+          </div>
+        )}
+
+        {(adminClinicTypeFilter === 'all' || adminClinicTypeFilter === 'Klinik Utama') && (
+          <div className="space-y-2.5 pt-3 border-t border-gray-100">
+            <div className="flex items-center justify-between px-1 py-1 bg-teal-50 rounded-xl border border-teal-200">
+              <span className="text-[11px] font-extrabold text-teal-900 uppercase tracking-wider">Khusus Klinik Utama</span>
+              <span className="text-[10px] font-bold bg-teal-700 text-white px-2 py-0.5 rounded-full">{utamaTotal}</span>
+            </div>
+            {renderStatusSubgroups(utamaGroups)}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 text-gray-800 flex flex-col justify-between relative">
