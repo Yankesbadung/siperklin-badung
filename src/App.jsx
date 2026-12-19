@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Building2, FileText, Clock, AlertCircle, 
   LogOut, Upload, Eye, Download, 
@@ -26,6 +26,8 @@ const validateUploadFile = (file) => {
   }
   return true;
 };
+
+const normalizePhone = (phone = '') => phone.replace(/\D/g, '').replace(/^62/, '0');
 
 const LIST_28_DOKUMEN = [
   { key: 'dok_1', title: '1. Surat Permohonan Rekomendasi Klinik', desc: 'Surat permohonan resmi bermaterai' },
@@ -106,10 +108,16 @@ const getClinicVerifiedDate = (clinic) => {
   if (visitVerifiedAt && visitVerifiedAt !== '-') {
     return visitVerifiedAt;
   }
-  const docDates = Object.values(clinic.documents || {})
-    .map((d) => d?.verifiedAt)
+  const docDates = LIST_28_DOKUMEN
+    .map((item) => clinic.documents?.[item.key]?.verifiedAt)
     .filter((dt) => dt && dt !== '-');
   return docDates.length > 0 ? docDates[docDates.length - 1] : '-';
+};
+
+const statusBadgeClass = (status) => {
+  if (status === 'Sudah Terverifikasi') return 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+  if (status === 'Catatan Perbaikan') return 'bg-red-100 text-red-800 border border-red-200';
+  return 'bg-amber-100 text-amber-800 border border-amber-200';
 };
 
 function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle = 'Catatan Perbaikan Dokumen' }) {
@@ -147,7 +155,7 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
           <button
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
-            className="text-[11px] font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded-lg flex items-center space-x-1 cursor-pointer transition"
+            className="text-[11px] font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded-lg flex items-center space-x-1 cursor-pointer transition"
           >
             {isExpanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
             <span>{isExpanded ? 'Perkecil' : 'Perbesar'}</span>
@@ -156,7 +164,7 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center space-x-1 cursor-pointer transition"
+            className="text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-1 rounded-lg flex items-center space-x-1 cursor-pointer transition"
           >
             <Maximize2 className="w-3 h-3" />
             <span>Mode Luas</span>
@@ -165,32 +173,32 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
       </div>
 
       <textarea
-        rows={isExpanded ? 6 : 2}
+        rows={isExpanded ? 5 : 2}
         placeholder="Tulis catatan perbaikan dokumen secara detail di sini..."
         value={text}
         onChange={(e) => {
           setText(e.target.value);
           setIsDirty(true);
         }}
-        className="w-full text-xs bg-gray-50 border border-gray-300 rounded-xl p-2.5 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none transition resize-y"
+        className="w-full text-xs bg-gray-50 border border-gray-300 rounded-xl p-2 focus:ring-2 focus:ring-emerald-500 focus:bg-white focus:outline-none transition resize-y"
       />
 
       <div className="flex justify-end items-center gap-2">
         <button
           type="button"
           onClick={handleClearNote}
-          className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1 cursor-pointer transition"
+          className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 cursor-pointer transition"
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          <Trash2 className="w-3 h-3" />
           <span>Hapus Catatan</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleSave(text)}
-          className="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-xs cursor-pointer transition"
+          className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 shadow-xs cursor-pointer transition"
         >
-          <Check className="w-3.5 h-3.5" />
+          <Check className="w-3 h-3" />
           <span>Simpan Catatan</span>
         </button>
       </div>
@@ -263,8 +271,7 @@ function NoteInputWithButton({ initialNote, onSaveNote, onDeleteNote, docTitle =
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState(() => safeParseStoredUser());
-
-  const [currentView, setCurrentView] = useState(() => {
+  const [, setCurrentView] = useState(() => {
     const parsed = safeParseStoredUser();
     if (!parsed) return 'login';
     return parsed.role === 'admin' ? 'admin-dashboard' : 'user-dashboard';
@@ -288,12 +295,17 @@ export default function App() {
   const [uploadingDocKey, setUploadingDocKey] = useState(null);
   const [videoLinkInput, setVideoLinkInput] = useState('');
   const [userDocFilter, setUserDocFilter] = useState('all');
+  const [userDocSearch, setUserDocSearch] = useState('');
 
   const [selectedAdminClinicId, setSelectedAdminClinicId] = useState(null);
+  const lastSyncedVisitClinicIdRef = useRef(null);
   const [visitNoteInput, setVisitNoteInput] = useState('');
   const [adminActiveTab, setAdminActiveTab] = useState('documents');
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
   const [adminClinicTypeFilter, setAdminClinicTypeFilter] = useState('all');
+  const [adminDocFilter, setAdminDocFilter] = useState('all');
+  const [adminDocSearch, setAdminDocSearch] = useState('');
+  const [openAdminNoteKeys, setOpenAdminNoteKeys] = useState({});
 
   const [showMobileClinicSelector, setShowMobileClinicSelector] = useState(false);
   const [notification, setNotification] = useState(null);
@@ -311,6 +323,10 @@ export default function App() {
   const showNotification = (message) => {
     setNotification(message);
     setTimeout(() => setNotification(null), 4000);
+  };
+
+  const toggleAdminNote = (docKey) => {
+    setOpenAdminNoteKeys((prev) => ({ ...prev, [docKey]: !prev[docKey] }));
   };
 
   const fetchProfiles = async () => {
@@ -342,6 +358,7 @@ export default function App() {
         if (formatted.length > 0 && !selectedAdminClinicId) {
           setSelectedAdminClinicId(formatted[0].id);
           setVisitNoteInput(formatted[0].visitRevision?.note || '');
+          lastSyncedVisitClinicIdRef.current = formatted[0].id;
         }
 
         const parsedUser = safeParseStoredUser();
@@ -372,28 +389,41 @@ export default function App() {
   }, [currentUser]);
 
   useEffect(() => {
-    const sel = users.find(u => u.id === selectedAdminClinicId);
-    if (sel) {
-      setVisitNoteInput(sel.visitRevision?.note || '');
+    if (selectedAdminClinicId && selectedAdminClinicId !== lastSyncedVisitClinicIdRef.current) {
+      const sel = users.find(u => u.id === selectedAdminClinicId);
+      if (sel) {
+        setVisitNoteInput(sel.visitRevision?.note || '');
+        lastSyncedVisitClinicIdRef.current = selectedAdminClinicId;
+      }
     }
   }, [selectedAdminClinicId, users]);
 
   const handleLogin = (e) => {
     e.preventDefault();
     setLoginError('');
+    const trimmed = loginInput.trim();
+    const normalizedInputPhone = normalizePhone(trimmed);
 
-    if ((loginInput.trim() === 'yankesbadung' || loginInput.trim() === 'yankesbadung@badungkab.go.id') && loginPassword === 'Pelayanankesehatan1') {
+    if ((trimmed === 'yankesbadung' || trimmed === 'yankesbadung@badungkab.go.id') && loginPassword === 'Pelayanankesehatan1') {
       const adminData = { role: 'admin', name: 'Administrator Bidang Yankes', email: 'yankesbadung' };
       setCurrentUser(adminData);
       setCurrentView('admin-dashboard');
       localStorage.setItem('siperklin_current_user', JSON.stringify(adminData));
-      if (users.length > 0) setSelectedAdminClinicId(users[0].id);
+      if (users.length > 0) {
+        setSelectedAdminClinicId(users[0].id);
+        setVisitNoteInput(users[0].visitRevision?.note || '');
+        lastSyncedVisitClinicIdRef.current = users[0].id;
+      }
       showNotification('Berhasil masuk sebagai Administrator.');
       return;
     }
 
     const foundUser = users.find(
-      u => (u.email === loginInput.trim() || u.name.toLowerCase() === loginInput.trim().toLowerCase() || u.phone === loginInput.trim()) && u.password === loginPassword
+      u =>
+        (u.email?.toLowerCase() === trimmed.toLowerCase() ||
+          u.name?.toLowerCase() === trimmed.toLowerCase() ||
+          (normalizedInputPhone && normalizePhone(u.phone) === normalizedInputPhone)) &&
+        u.password === loginPassword
     );
 
     if (foundUser) {
@@ -423,7 +453,7 @@ export default function App() {
       return;
     }
 
-    if (users.some(u => u.email === regEmail)) {
+    if (users.some(u => u.email.toLowerCase() === regEmail.trim().toLowerCase())) {
       alert('Email sudah terdaftar. Silakan gunakan email lain.');
       return;
     }
@@ -436,10 +466,10 @@ export default function App() {
     if (supabase) {
       const { error } = await supabase.from('SIPERKLIN').insert([{
         id: newId,
-        name: regName,
-        email: regEmail,
-        phone: regPhone,
-        clinic_name: regClinicName,
+        name: regName.trim(),
+        email: regEmail.trim(),
+        phone: regPhone.trim(),
+        clinic_name: regClinicName.trim(),
         clinic_type: regClinicType,
         password: regPassword,
         status: 'Menunggu Verifikasi',
@@ -652,7 +682,9 @@ export default function App() {
     if (supabase) await supabase.from('SIPERKLIN').delete().eq('id', userId);
     if (selectedAdminClinicId === userId) {
       const remaining = users.filter(u => u.id !== userId);
-      setSelectedAdminClinicId(remaining.length > 0 ? remaining[0].id : null);
+      const nextId = remaining.length > 0 ? remaining[0].id : null;
+      setSelectedAdminClinicId(nextId);
+      lastSyncedVisitClinicIdRef.current = nextId;
     }
     showNotification('Data pemohon klinik berhasil dihapus.');
     fetchProfiles();
@@ -750,11 +782,39 @@ export default function App() {
 
   const selectedClinic = users.find(u => u.id === selectedAdminClinicId) || users[0];
 
-  const filteredUserDocs = LIST_28_DOKUMEN.filter((item) => {
-    const info = currentUser?.documents?.[item.key] || { name: 'Belum diunggah', status: 'Menunggu Verifikasi' };
+  const userDocsList = LIST_28_DOKUMEN.map((item) => ({
+    ...item,
+    info: currentUser?.documents?.[item.key] || {
+      name: 'Belum diunggah',
+      url: '',
+      status: 'Menunggu Verifikasi',
+      note: '',
+      verifiedAt: '-',
+      uploadedAt: '-'
+    }
+  }));
+  const userUploadedCount = userDocsList.filter(d => d.info.name !== 'Belum diunggah').length;
+  const userVerifiedCount = userDocsList.filter(d => d.info.status === 'Sudah Terverifikasi').length;
+  const userProgressPct = Math.round((userVerifiedCount / LIST_28_DOKUMEN.length) * 100);
+
+  const filteredUserDocs = userDocsList.filter(({ title, desc, info }) => {
+    const q = userDocSearch.trim().toLowerCase();
+    const matchesQuery = !q || title.toLowerCase().includes(q) || desc.toLowerCase().includes(q);
+    if (!matchesQuery) return false;
     if (userDocFilter === 'pending') return info.name === 'Belum diunggah';
     if (userDocFilter === 'revision') return info.status === 'Catatan Perbaikan';
     if (userDocFilter === 'verified') return info.status === 'Sudah Terverifikasi';
+    return true;
+  });
+
+  const filteredAdminDocs = LIST_28_DOKUMEN.filter((listItem) => {
+    const docVal = selectedClinic?.documents?.[listItem.key] || { name: 'Belum diunggah', status: 'Menunggu Verifikasi' };
+    const q = adminDocSearch.trim().toLowerCase();
+    const matchesQuery = !q || listItem.title.toLowerCase().includes(q) || listItem.desc.toLowerCase().includes(q);
+    if (!matchesQuery) return false;
+    if (adminDocFilter === 'pending') return docVal.name === 'Belum diunggah';
+    if (adminDocFilter === 'revision') return docVal.status === 'Catatan Perbaikan';
+    if (adminDocFilter === 'verified') return docVal.status === 'Sudah Terverifikasi';
     return true;
   });
 
@@ -1149,11 +1209,14 @@ export default function App() {
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl shadow-sm border border-emerald-100 p-5 sm:p-8 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {/* DASHBOARD PEMOHON — Tabel Compact Desktop & Kartu Ringkas Mobile */}
+            <div className="bg-white rounded-3xl shadow-sm border border-emerald-100 p-4 sm:p-7 space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-gray-900">Daftar 28 Berkas Persyaratan Perizinan Klinik</h2>
-                  <p className="text-xs text-gray-500">Silakan unggah seluruh berkas PDF persyaratan di bawah ini (maksimal 2 MB per file).</p>
+                  <p className="text-xs text-gray-500">
+                    Terunggah: <strong>{userUploadedCount}/28</strong> • Terverifikasi: <strong>{userVerifiedCount}/28</strong> (PDF maks. 2 MB)
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {[
@@ -1169,55 +1232,132 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[600px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center bg-emerald-50/60 p-3 rounded-2xl border border-emerald-100">
+                <div className="sm:col-span-7 space-y-1">
+                  <div className="flex justify-between text-[11px] font-bold text-emerald-900">
+                    <span>Progres Verifikasi</span>
+                    <span>{userProgressPct}%</span>
+                  </div>
+                  <div className="w-full h-2 bg-emerald-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-600 transition-all" style={{ width: `${userProgressPct}%` }} />
+                  </div>
+                </div>
+                <div className="sm:col-span-5 relative">
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={userDocSearch}
+                    onChange={(e) => setUserDocSearch(e.target.value)}
+                    placeholder="Cari no. atau nama dokumen..."
+                    className="w-full bg-white border border-emerald-200 rounded-xl pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Desktop: Tabel Compact */}
+              <div className="hidden md:block border border-gray-200 rounded-2xl overflow-hidden">
+                <div className="max-h-[640px] overflow-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-emerald-900 text-white text-[11px] uppercase tracking-wider sticky top-0 z-10">
+                      <tr>
+                        <th className="py-2.5 px-3.5 w-[34%]">Dokumen Persyaratan</th>
+                        <th className="py-2.5 px-3 w-[22%]">Berkas PDF</th>
+                        <th className="py-2.5 px-3 w-[16%]">Tanggal</th>
+                        <th className="py-2.5 px-3 w-[14%]">Status</th>
+                        <th className="py-2.5 px-3.5 w-[14%] text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 text-xs">
+                      {filteredUserDocs.map((item) => {
+                        const docInfo = item.info;
+                        const isUploading = uploadingDocKey === item.key;
+                        const isUploaded = docInfo.name !== 'Belum diunggah';
+                        return (
+                          <tr key={item.key} className="hover:bg-emerald-50/40 align-top">
+                            <td className="py-2.5 px-3.5">
+                              <p className="font-bold text-gray-900 leading-snug">{item.title}</p>
+                              <p className="text-[11px] text-gray-500 line-clamp-1">{item.desc}</p>
+                              {docInfo.note && (
+                                <p className="mt-1 text-[11px] text-red-700 bg-red-50 border border-red-100 rounded-lg px-2 py-1">
+                                  <strong>Catatan:</strong> {docInfo.note}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="flex items-center gap-1.5">
+                                <FileText className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                                <span className="truncate max-w-[160px] text-gray-700" title={docInfo.name}>{docInfo.name}</span>
+                              </div>
+                              {isUploaded && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewDoc({ title: item.title, name: docInfo.name, url: docInfo.url, status: docInfo.status, note: docInfo.note })}
+                                  className="mt-1 text-[11px] text-emerald-700 font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Eye className="w-3 h-3" /><span>Pratinjau</span>
+                                </button>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-[11px] text-gray-600 whitespace-nowrap">
+                              <div>Unggah: <strong className="text-gray-800">{docInfo.uploadedAt || '-'}</strong></div>
+                              <div>Verif: <strong className="text-emerald-800">{docInfo.verifiedAt || '-'}</strong></div>
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${statusBadgeClass(docInfo.status)}`}>
+                                {docInfo.status}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                              <label className={`inline-flex cursor-pointer bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold py-1.5 px-2.5 rounded-xl transition items-center gap-1 ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                                <Upload className="w-3 h-3" />
+                                <span>{isUploading ? 'Proses...' : isUploaded ? 'Ganti' : 'Unggah'}</span>
+                                <input type="file" accept="application/pdf" disabled={isUploading} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleUploadDoc(item.key, f); }} />
+                              </label>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Mobile: Kartu Ringkas */}
+              <div className="block md:hidden space-y-2.5 max-h-[600px] overflow-y-auto pr-0.5">
                 {filteredUserDocs.map((item) => {
-                  const docInfo = currentUser.documents[item.key] || { name: 'Belum diunggah', url: '', status: 'Menunggu Verifikasi', note: '', verifiedAt: '-', uploadedAt: '-' };
+                  const docInfo = item.info;
                   const isUploading = uploadingDocKey === item.key;
+                  const isUploaded = docInfo.name !== 'Belum diunggah';
                   return (
-                    <div key={item.key} className="bg-gray-50 border border-gray-200 rounded-2xl p-4 flex flex-col justify-between hover:border-emerald-300 transition">
-                      <div>
-                        <div className="flex justify-between items-start mb-1.5 gap-2">
-                          <h3 className="font-bold text-gray-800 text-xs sm:text-sm">{item.title}</h3>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold flex-shrink-0 ${
-                            docInfo.status === 'Sudah Terverifikasi' ? 'bg-emerald-100 text-emerald-800' :
-                            docInfo.status === 'Catatan Perbaikan' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
-                          }`}>{docInfo.status}</span>
-                        </div>
-                        <p className="text-[11px] text-gray-500 mb-2">{item.desc}</p>
-                        <div className="py-2 px-3 bg-white rounded-xl border border-gray-200 flex items-center justify-between mb-2">
-                          <div className="flex items-center space-x-2 truncate pr-2">
-                            <FileText className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                            <span className="text-xs text-gray-700 font-medium truncate">{docInfo.name}</span>
-                          </div>
-                          {docInfo.name !== 'Belum diunggah' && (
-                            <button onClick={() => setPreviewDoc({ title: item.title, name: docInfo.name, url: docInfo.url, status: docInfo.status, note: docInfo.note })} className="text-xs text-emerald-700 font-bold hover:underline flex items-center space-x-1 cursor-pointer flex-shrink-0">
-                              <Eye className="w-3 h-3" /><span>Lihat</span>
-                            </button>
-                          )}
-                        </div>
-                        <div className="space-y-1 mb-2">
-                          <div className="flex items-center justify-between text-[10px] text-gray-500 bg-gray-100/70 px-2.5 py-1 rounded-lg border border-gray-200">
-                            <span className="flex items-center space-x-1"><Calendar className="w-3 h-3 text-blue-600" /><span>Unggah:</span></span>
-                            <span className="font-bold text-gray-800">{docInfo.uploadedAt || '-'}</span>
-                          </div>
-                          <div className="flex items-center justify-between text-[10px] text-gray-500 bg-emerald-50/50 px-2.5 py-1 rounded-lg border border-emerald-100">
-                            <span className="flex items-center space-x-1"><Calendar className="w-3 h-3 text-emerald-600" /><span>Verifikasi:</span></span>
-                            <span className="font-bold text-emerald-900">{docInfo.verifiedAt || '-'}</span>
-                          </div>
-                        </div>
-                        {docInfo.note && (
-                          <div className="mb-2 p-2 bg-red-50 border border-red-100 rounded-xl text-[11px] text-red-800">
-                            <span className="font-bold">Catatan Verifikator:</span> {docInfo.note}
-                          </div>
+                    <div key={item.key} className="bg-gray-50 border border-gray-200 rounded-2xl p-3 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="font-bold text-gray-900 text-xs leading-snug">{item.title}</h3>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold flex-shrink-0 ${statusBadgeClass(docInfo.status)}`}>
+                          {docInfo.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-gray-200">
+                        <span className="text-[11px] text-gray-700 truncate">{docInfo.name}</span>
+                        {isUploaded && (
+                          <button type="button" onClick={() => setPreviewDoc({ title: item.title, name: docInfo.name, url: docInfo.url, status: docInfo.status, note: docInfo.note })} className="text-[11px] text-emerald-700 font-bold flex items-center gap-1 flex-shrink-0 cursor-pointer">
+                            <Eye className="w-3 h-3" /><span>Lihat</span>
+                          </button>
                         )}
                       </div>
-                      <div className="pt-2 border-t border-gray-200 flex items-center justify-between">
-                        <label className={`cursor-pointer bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold py-1.5 px-3 rounded-xl transition flex items-center space-x-1 shadow-sm ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                      {docInfo.note && (
+                        <p className="text-[11px] text-red-700 bg-red-50 border border-red-100 rounded-xl px-2.5 py-1.5">
+                          <strong>Catatan:</strong> {docInfo.note}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-[10px] text-gray-500 truncate">
+                          Unggah: <strong>{docInfo.uploadedAt || '-'}</strong> • Verif: <strong>{docInfo.verifiedAt || '-'}</strong>
+                        </span>
+                        <label className={`cursor-pointer bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold py-1.5 px-3 rounded-xl flex items-center gap-1 flex-shrink-0 ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}>
                           <Upload className="w-3 h-3" />
-                          <span>{isUploading ? 'Mengunggah...' : (docInfo.name === 'Belum diunggah' ? 'Unggah PDF' : 'Ganti PDF')}</span>
+                          <span>{isUploading ? '...' : isUploaded ? 'Ganti' : 'Unggah'}</span>
                           <input type="file" accept="application/pdf" disabled={isUploading} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleUploadDoc(item.key, f); }} />
                         </label>
-                        <span className="text-[10px] text-gray-400">Cloud Storage</span>
                       </div>
                     </div>
                   );
@@ -1299,7 +1439,7 @@ export default function App() {
                 {renderSeparatedClinicSections()}
               </div>
 
-              <div className="lg:col-span-8 bg-white rounded-3xl shadow-xs border border-emerald-100 p-5 sm:p-8 space-y-6">
+              <div className="lg:col-span-8 bg-white rounded-3xl shadow-xs border border-emerald-100 p-4 sm:p-7 space-y-5">
                 {selectedClinic ? (
                   <>
                     <div className="bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 rounded-2xl p-5 border border-emerald-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -1324,56 +1464,158 @@ export default function App() {
                       </button>
                     </div>
 
+                    {/* PANEL ADMIN — Tabel Compact Desktop & Kartu Ringkas Mobile */}
                     {adminActiveTab === 'documents' && (
-                      <div className="space-y-4">
-                        <div className="flex justify-between items-center bg-gray-50 p-3.5 rounded-2xl border border-gray-200">
-                          <span className="text-xs font-bold text-gray-700">Status Kelengkapan Berkas (1 s.d 28)</span>
-                          <span className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-xl">
-                            {Object.values(selectedClinic.documents || {}).filter(d => d.status === 'Sudah Terverifikasi').length}/28 Berkas Valid
-                          </span>
+                      <div className="space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-gray-50 p-3 rounded-2xl border border-gray-200">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {[
+                              { id: 'all', label: 'Semua' },
+                              { id: 'pending', label: 'Belum Unggah' },
+                              { id: 'revision', label: 'Perbaikan' },
+                              { id: 'verified', label: 'Valid' }
+                            ].map((fTab) => (
+                              <button
+                                key={fTab.id}
+                                type="button"
+                                onClick={() => setAdminDocFilter(fTab.id)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                                  adminDocFilter === fTab.id ? 'bg-emerald-700 text-white' : 'bg-white text-gray-600 border border-gray-200'
+                                }`}
+                              >
+                                {fTab.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-grow sm:w-48">
+                              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2" />
+                              <input
+                                type="text"
+                                value={adminDocSearch}
+                                onChange={(e) => setAdminDocSearch(e.target.value)}
+                                placeholder="Filter dokumen..."
+                                className="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                              />
+                            </div>
+                            <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-xl flex-shrink-0">
+                              {Object.values(selectedClinic.documents || {}).filter(d => d.status === 'Sudah Terverifikasi').length}/28
+                            </span>
+                          </div>
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[580px] overflow-y-auto pr-1">
-                          {LIST_28_DOKUMEN.map((listItem) => {
+
+                        {/* Desktop: Tabel Compact */}
+                        <div className="hidden md:block border border-gray-200 rounded-2xl overflow-hidden">
+                          <div className="max-h-[640px] overflow-auto">
+                            <table className="w-full text-left border-collapse">
+                              <thead className="bg-gray-900 text-white text-[11px] uppercase tracking-wider sticky top-0 z-10">
+                                <tr>
+                                  <th className="py-2.5 px-3 w-[34%]">Dokumen</th>
+                                  <th className="py-2.5 px-2.5 w-[18%]">File & Tgl</th>
+                                  <th className="py-2.5 px-2.5 w-[14%]">Status</th>
+                                  <th className="py-2.5 px-3 w-[34%] text-right">Verifikasi & Catatan</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100 text-xs">
+                                {filteredAdminDocs.map((listItem) => {
+                                  const docVal = selectedClinic.documents[listItem.key] || { name: 'Belum diunggah', url: '', status: 'Menunggu Verifikasi', note: '', verifiedAt: '-', uploadedAt: '-' };
+                                  const isVerified = docVal.status === 'Sudah Terverifikasi';
+                                  const isRevision = docVal.status === 'Catatan Perbaikan';
+                                  const showNoteEditor = Boolean(openAdminNoteKeys[listItem.key] || docVal.note || isRevision);
+                                  return (
+                                    <React.Fragment key={listItem.key}>
+                                      <tr className={`align-top ${isVerified ? 'bg-emerald-50/20' : isRevision ? 'bg-red-50/20' : 'hover:bg-gray-50'}`}>
+                                        <td className="py-2.5 px-3 font-bold text-gray-900 leading-snug">{listItem.title}</td>
+                                        <td className="py-2.5 px-2.5 text-[11px]">
+                                          <div className="truncate max-w-[155px] text-gray-700" title={docVal.name}>{docVal.name}</div>
+                                          <div className="text-[10px] text-gray-500">Unggah: {docVal.uploadedAt || '-'}</div>
+                                          {docVal.verifiedAt !== '-' && <div className="text-[10px] text-emerald-700">Verif: {docVal.verifiedAt}</div>}
+                                          {docVal.name !== 'Belum diunggah' && (
+                                            <button type="button" onClick={() => setPreviewDoc({ title: listItem.title, name: docVal.name, url: docVal.url, status: docVal.status, note: docVal.note, clinic: selectedClinic.clinicName })} className="mt-1 text-[10px] text-emerald-700 font-bold hover:underline inline-flex items-center gap-1 cursor-pointer">
+                                              <Eye className="w-3 h-3" /><span>PDF</span>
+                                            </button>
+                                          )}
+                                        </td>
+                                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${statusBadgeClass(docVal.status)}`}>
+                                            {docVal.status}
+                                          </span>
+                                        </td>
+                                        <td className="py-2.5 px-3 text-right">
+                                          <div className="inline-flex items-center gap-1.5">
+                                            <button type="button" onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Sudah Terverifikasi', docVal.note)} className={`py-1 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${isVerified ? 'bg-emerald-700 text-white' : 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50'}`}>
+                                              <Check className="w-3 h-3" /><span>Valid</span>
+                                            </button>
+                                            <button type="button" onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Catatan Perbaikan', docVal.note)} className={`py-1 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${isRevision ? 'bg-red-600 text-white' : 'bg-white text-red-700 border border-red-300 hover:bg-red-50'}`}>
+                                              <X className="w-3 h-3" /><span>Revisi</span>
+                                            </button>
+                                            <button type="button" onClick={() => toggleAdminNote(listItem.key)} className="py-1 px-2.5 rounded-lg text-[11px] font-bold bg-white text-gray-700 border border-gray-300 hover:bg-gray-100 cursor-pointer">
+                                              {showNoteEditor ? 'Tutup' : 'Catatan'}
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                      {showNoteEditor && (
+                                        <tr className="bg-gray-50/90">
+                                          <td colSpan={4} className="px-3.5 pb-3 pt-1">
+                                            <NoteInputWithButton
+                                              initialNote={docVal.note}
+                                              docTitle={listItem.title}
+                                              onSaveNote={(text) => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, text)}
+                                              onDeleteNote={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, '')}
+                                            />
+                                          </td>
+                                        </tr>
+                                      )}
+                                    </React.Fragment>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+
+                        {/* Mobile: Kartu Ringkas */}
+                        <div className="block md:hidden space-y-2.5 max-h-[600px] overflow-y-auto pr-0.5">
+                          {filteredAdminDocs.map((listItem) => {
                             const docVal = selectedClinic.documents[listItem.key] || { name: 'Belum diunggah', url: '', status: 'Menunggu Verifikasi', note: '', verifiedAt: '-', uploadedAt: '-' };
                             const isVerified = docVal.status === 'Sudah Terverifikasi';
                             const isRevision = docVal.status === 'Catatan Perbaikan';
+                            const showNoteEditor = Boolean(openAdminNoteKeys[listItem.key] || docVal.note || isRevision);
                             return (
-                              <div key={listItem.key} className={`rounded-2xl p-4 border transition flex flex-col justify-between ${isVerified ? 'bg-emerald-50/20 border-emerald-200' : isRevision ? 'bg-red-50/20 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
-                                <div>
-                                  <div className="flex justify-between items-start mb-2 gap-2">
-                                    <span className="text-xs font-extrabold text-gray-900 leading-tight">{listItem.title}</span>
-                                    <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold flex-shrink-0 ${isVerified ? 'bg-emerald-100 text-emerald-900' : isRevision ? 'bg-red-100 text-red-900' : 'bg-amber-100 text-amber-900'}`}>{docVal.status}</span>
-                                  </div>
-                                  <p className="text-[11px] font-medium text-gray-600 truncate mb-1">File: <strong className="text-gray-900">{docVal.name}</strong></p>
-                                  <div className="text-[10px] text-gray-500 mb-2.5 flex items-center space-x-1">
-                                    <Calendar className="w-3 h-3 text-blue-600 inline" />
-                                    <span>Tgl Unggah: <strong className="text-gray-800">{docVal.uploadedAt || '-'}</strong></span>
-                                  </div>
-                                  <div className="flex items-center justify-between mb-3 bg-white p-2.5 rounded-xl border border-gray-100">
-                                    {docVal.name !== 'Belum diunggah' ? (
-                                      <button onClick={() => setPreviewDoc({ title: listItem.title, name: docVal.name, url: docVal.url, status: docVal.status, note: docVal.note, clinic: selectedClinic.clinicName })} className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl font-bold hover:bg-emerald-100 flex items-center space-x-1.5 cursor-pointer">
-                                        <Eye className="w-3.5 h-3.5" /><span>Pratinjau PDF</span>
-                                      </button>
-                                    ) : <span className="text-xs text-gray-400 italic">Belum diunggah pemohon</span>}
-                                    <span className="text-[10px] text-gray-500 font-medium">{docVal.verifiedAt !== '-' ? `Verif: ${docVal.verifiedAt}` : ''}</span>
-                                  </div>
-                                  <div className="space-y-2 pt-2 border-t border-gray-200">
-                                    <div className="grid grid-cols-2 gap-2">
-                                      <button type="button" onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Sudah Terverifikasi', docVal.note)} className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer ${isVerified ? 'bg-emerald-700 text-white' : 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50'}`}>
-                                        <Check className="w-4 h-4" /><span>Valid</span>
-                                      </button>
-                                      <button type="button" onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Catatan Perbaikan', docVal.note)} className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer ${isRevision ? 'bg-red-600 text-white' : 'bg-white text-red-700 border border-red-300 hover:bg-red-50'}`}>
-                                        <X className="w-4 h-4" /><span>Perbaikan</span>
-                                      </button>
-                                    </div>
-                                    <NoteInputWithButton
-                                      initialNote={docVal.note}
-                                      docTitle={listItem.title}
-                                      onSaveNote={(text) => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, text)}
-                                      onDeleteNote={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, '')}
-                                    />
-                                  </div>
+                              <div key={listItem.key} className={`rounded-2xl p-3 border space-y-2 ${isVerified ? 'bg-emerald-50/20 border-emerald-200' : isRevision ? 'bg-red-50/20 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="text-xs font-extrabold text-gray-900 leading-snug">{listItem.title}</span>
+                                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold flex-shrink-0 ${statusBadgeClass(docVal.status)}`}>{docVal.status}</span>
                                 </div>
+                                <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-gray-100">
+                                  <span className="text-[11px] text-gray-700 truncate">{docVal.name}</span>
+                                  {docVal.name !== 'Belum diunggah' ? (
+                                    <button type="button" onClick={() => setPreviewDoc({ title: listItem.title, name: docVal.name, url: docVal.url, status: docVal.status, note: docVal.note, clinic: selectedClinic.clinicName })} className="text-[11px] text-emerald-700 font-bold flex items-center gap-1 flex-shrink-0 cursor-pointer">
+                                      <Eye className="w-3 h-3" /><span>PDF</span>
+                                    </button>
+                                  ) : <span className="text-[10px] text-gray-400 italic flex-shrink-0">Kosong</span>}
+                                </div>
+                                <p className="text-[10px] text-gray-500">Unggah: <strong>{docVal.uploadedAt || '-'}</strong> • Verif: <strong>{docVal.verifiedAt || '-'}</strong></p>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                  <button type="button" onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Sudah Terverifikasi', docVal.note)} className={`py-1.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${isVerified ? 'bg-emerald-700 text-white' : 'bg-white text-emerald-800 border border-emerald-300'}`}>
+                                    <Check className="w-3 h-3" /><span>Valid</span>
+                                  </button>
+                                  <button type="button" onClick={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, 'Catatan Perbaikan', docVal.note)} className={`py-1.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer ${isRevision ? 'bg-red-600 text-white' : 'bg-white text-red-700 border border-red-300'}`}>
+                                    <X className="w-3 h-3" /><span>Revisi</span>
+                                  </button>
+                                  <button type="button" onClick={() => toggleAdminNote(listItem.key)} className="py-1.5 px-2 rounded-xl text-[11px] font-bold bg-white text-gray-700 border border-gray-300 cursor-pointer">
+                                    {showNoteEditor ? 'Tutup' : 'Catatan'}
+                                  </button>
+                                </div>
+                                {showNoteEditor && (
+                                  <NoteInputWithButton
+                                    initialNote={docVal.note}
+                                    docTitle={listItem.title}
+                                    onSaveNote={(text) => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, text)}
+                                    onDeleteNote={() => handleAdminUpdateDocStatus(selectedClinic.id, listItem.key, docVal.status, '')}
+                                  />
+                                )}
                               </div>
                             );
                           })}
