@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Building2, FileText, Clock, AlertCircle, 
-  LogOut, Upload, Eye, Download, 
-  Trash2, X, ArrowRight, ShieldCheck, RefreshCw, AlertTriangle, FileSpreadsheet, Calendar, Check, Video, ExternalLink, ChevronRight, FileCheck2, Bell, Search, Maximize2, Minimize2 
+import {
+  Building2, FileText, Clock, AlertCircle,
+  LogOut, Upload, Eye, Download,
+  Trash2, X, ArrowRight, ShieldCheck, RefreshCw, AlertTriangle, FileSpreadsheet, Calendar, Check, Video, ExternalLink, ChevronRight, FileCheck2, Bell, Search, Maximize2, Minimize2
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import * as XLSX from 'xlsx';
@@ -588,12 +588,17 @@ export default function App() {
       }
     };
 
-    const statuses = Object.values(updatedDocs).map(d => d.status);
+    const docEntries = LIST_28_DOKUMEN.map(item => updatedDocs[item.key] || {});
+    const allDocsUploadedAndVerified = docEntries.every(
+      d => d.name && d.name !== 'Belum diunggah' && d.status === 'Sudah Terverifikasi'
+    );
+    const hasRevision = docEntries.some(d => d.status === 'Catatan Perbaikan');
     const visitVerified = targetUser.visitRevision?.status === 'Sudah Terverifikasi';
+
     let overallStatus = 'Sedang Diperiksa';
-    if (statuses.every(s => s === 'Sudah Terverifikasi') && (targetUser.visitRevision?.name === 'Belum diunggah' || visitVerified)) {
+    if (allDocsUploadedAndVerified && (targetUser.visitRevision?.name === 'Belum diunggah' || visitVerified)) {
       overallStatus = 'Sudah Terverifikasi';
-    } else if (statuses.some(s => s === 'Catatan Perbaikan')) {
+    } else if (hasRevision) {
       overallStatus = 'Catatan Perbaikan';
     }
 
@@ -626,7 +631,11 @@ export default function App() {
       verifiedAt: formattedDate
     };
 
-    const docsAllVerified = Object.values(targetUser.documents || {}).every(d => d.status === 'Sudah Terverifikasi');
+    const docsAllVerified = LIST_28_DOKUMEN.every(item => {
+      const d = targetUser.documents?.[item.key];
+      return d && d.name !== 'Belum diunggah' && d.status === 'Sudah Terverifikasi';
+    });
+
     let overallStatus = targetUser.status;
     if (newStatus === 'Sudah Terverifikasi' && docsAllVerified) {
       overallStatus = 'Sudah Terverifikasi';
@@ -725,8 +734,9 @@ export default function App() {
   };
 
   const totalPengajuan = users.length;
-  const sedangDiperiksaCount = users.filter(u => u.status !== 'Sudah Terverifikasi').length;
-  const sudahTerverifikasiCount = users.filter(u => u.status === 'Sudah Terverifikasi').length;
+  const globalGroups = splitClinicsByStatus(users);
+  const sedangDiperiksaCount = globalGroups.inReview.length;
+  const sudahTerverifikasiCount = globalGroups.verified.length;
   const pratamaCount = users.filter(u => (u.clinicType || 'Klinik Pratama') === 'Klinik Pratama').length;
   const utamaCount = users.filter(u => u.clinicType === 'Klinik Utama').length;
   const currentDateFormatted = new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
